@@ -118,7 +118,7 @@ function Annotations({ draft }: { draft: string }) {
 	}
 	function quote() {
 		if (!target) return;
-		actions.insert(quoted(target.passage.quote), { at: "end" });
+		actions.insert(quoted(target.passage.quote), { at: "end", startLine: true });
 		show();
 		actions.focus();
 	}

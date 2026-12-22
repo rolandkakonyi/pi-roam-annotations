@@ -234,6 +234,20 @@ it("keeps unfinished edits out of sends and resumes them from review", async (t)
 	assert.equal(await browser.text(rows), "");
 });
 
+it("starts quotes on a fresh line without adding leading or duplicate breaks", async (t) => {
+	const { browser, paragraphs, select } = await chat(t);
+	async function quote() {
+		await select(paragraphs);
+		await browser.click(action(3));
+		return browser.text("[data-message]");
+	}
+	const block = "> First passage.\n\n";
+	assert.equal(await quote(), block);
+	assert.equal(await quote(), block + block);
+	await browser.call("Input.insertText", { text: "My reply" });
+	assert.equal(await quote(), block + block + "My reply\n" + block);
+});
+
 it("offers draft-only shortcuts and lets the reader choose overlapping notes", async (t) => {
 	const { browser, field, paragraphs, select, pill } = await chat(t);
 	await browser.click(review);
