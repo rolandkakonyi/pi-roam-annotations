@@ -1,6 +1,6 @@
 import { Chip, Composer } from "@earendil-works/elanor-react";
 import { arr, bool, defineFacet, int, obj, str } from "@earendil-works/pi-roam/v1";
-import { ChatBubbleIcon, plugin, ReplyIcon, useMe, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { ChatBubbleIcon, plugin, useMe, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { composerPart, type ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
@@ -180,7 +180,6 @@ function Pill({
 	return createPortal(
 		<Chip.Root
 			data-annotation-pill=""
-			density="compact"
 			variant="soft"
 			onPointerDown={(e) => {
 				e.preventDefault();
@@ -192,10 +191,12 @@ function Pill({
 				type="button"
 				title={note.comment}
 				aria-label={`Edit annotation: ${note.comment}`}
+				aria-description={note.quote}
 				onClick={() => show(false)}
 			>
-				<ReplyIcon />
-				{preview(note.comment)}
+				<ChatBubbleIcon />
+				<span data-annotation-comment="">{preview(note.comment)}</span>
+				<Chip.Label render={<q />}>{note.quote}</Chip.Label>
 			</button>
 			<Chip.Remove aria-label="Discard annotation" onClick={() => show(true)} />
 		</Chip.Root>,

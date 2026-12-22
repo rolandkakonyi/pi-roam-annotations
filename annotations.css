@@ -13,26 +13,40 @@
 }
 
 [data-annotation-pill] {
-	max-width: 100%;
-	margin-inline: 3px;
-	vertical-align: middle;
+	max-inline-size: min(248px, 100% - 6px);
+	margin: 3px;
+	border-radius: 10px;
 }
 
 [data-annotation-pill] > button:first-child {
-	display: inline-flex;
+	display: grid;
+	grid-template-columns: 14px minmax(0, 1fr);
 	align-items: center;
-	gap: 4px;
+	column-gap: 6px;
+	min-inline-size: 0;
 	border: none;
-	padding: 0;
+	padding: 3px 0;
 	background: transparent;
 	color: inherit;
-	font: inherit;
+	font: var(--semantic-typography-ui-primary);
+	text-align: start;
 	cursor: pointer;
 }
 
-[data-annotation-pill] svg {
-	width: 16px;
-	height: 16px;
+[data-annotation-comment] {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+[data-annotation-pill] q {
+	grid-column: 2;
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-annotation-pill] > button:first-child svg {
+	width: 14px;
+	height: 14px;
+	color: var(--semantic-color-text-secondary);
 }
 
 [data-annotation-popup] {

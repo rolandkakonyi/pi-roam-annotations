@@ -107,7 +107,13 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 	await browser.click(save);
 	await browser.settled(edit);
 	assert.deepEqual(await selectedText(), []);
-	assert.equal(await browser.text(edit), "Please explain …");
+	const comment = `${edit} [data-annotation-comment]`;
+	const excerpt = `${edit} q`;
+	assert.equal(await browser.text(comment), "Please explain …");
+	assert.equal(await browser.text(excerpt), "selected words");
+	const lineOne = await browser.box(comment);
+	const lineTwo = await browser.box(excerpt);
+	assert.ok(lineTwo.y >= lineOne.y + lineOne.height, "the excerpt is below the comment");
 
 	await select(paragraphs);
 	await browser.type(field, "Another");
@@ -133,7 +139,7 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 	await browser.settled(field);
 	assert.equal(await browser.text(`${editor} blockquote`), "selected words");
 	await browser.escape();
-	await browser.click(edit);
+	await browser.click(excerpt);
 	await browser.settled(field);
 	assert.deepEqual(await selectedText(), ["selected words"]);
 	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "Please explain this bit.");
@@ -146,7 +152,8 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 		modifiers: 4,
 		windowsVirtualKeyCode: 13,
 	});
-	await browser.wait(`document.querySelector("${edit}").textContent === "Revised"`);
+	await browser.wait(`document.querySelector("${comment}").textContent === "Revised"`);
+	assert.equal(await browser.text(excerpt), "selected words");
 	await browser.click(edit);
 	await browser.click("[data-annotation-actions] button:first-child");
 	await browser.click("[data-annotation-cancel]");
@@ -172,7 +179,7 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 	await browser.click(`${pill} button:last-child`);
 	await browser.settled(save);
 	assert.equal(await browser.text(save), "Discard");
-	assert.equal(await browser.text(edit), "Remove me");
+	assert.equal(await browser.text(comment), "Remove me");
 	await browser.click(save);
 	await browser.wait(`!document.querySelector("${pill}") && !CSS.highlights.has("rolandk-annotations")`);
 	await select(paragraphs);
