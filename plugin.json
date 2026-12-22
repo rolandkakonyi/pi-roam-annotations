@@ -1,0 +1,10 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rolandk.quote",
+	"version": "1.0.0",
+	"title": "Pi Roam Annotations",
+	"description": "Comment on passages in Pi Roam replies and send them together in one message.",
+	"requires": [
+		"pi.transcript"
+	]
+}
