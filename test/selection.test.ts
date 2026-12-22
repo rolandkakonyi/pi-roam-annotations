@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { it } from "node:test";
+import { it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -14,11 +14,19 @@ import {
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 
-it("keeps editable passage annotations in the draft until one send", async (t) => {
+async function chat(t: TestContext, script = ["First passage.\n\nselected words"]) {
 	// The test server rejects plugin roots containing its own built-ins under node_modules.
 	const plugin = await mkdtemp(join(tmpdir(), "add-to-chat-"));
 	t.after(() => rm(plugin, { recursive: true, force: true }));
-	for (const file of ["plugin.json", "plugin.ts", "web.tsx", "annotations.css", "annotations.ts", "passages.ts"])
+	for (const file of [
+		"plugin.json",
+		"plugin.ts",
+		"web.tsx",
+		"panels.tsx",
+		"annotations.css",
+		"annotations.ts",
+		"passages.ts",
+	])
 		await cp(file, join(plugin, file));
 	const page = await openPage({ plugins: [plugin, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
 	t.after(() => page.close(context));
@@ -28,7 +36,7 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 		{
 			workspace: store.pi,
 			by: page.as,
-			script: ["First passage.\n\nselected words"],
+			script,
 		},
 		context,
 	);
@@ -47,7 +55,7 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 	await browser.type("[data-message]", "Answer");
 	await browser.enter();
 	await browser.wait('document.querySelector("[data-transcript-quote]")');
-	await browser.type("[data-message]", "Draft");
+
 	const editor = "[data-annotation-editor]";
 	const pill = "[data-annotation-pill]";
 	const edit = `${pill} button:first-child`;
@@ -62,6 +70,12 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 			getSelection().selectAllChildren(document.querySelector("${selector}"));
 		})`);
 	}
+	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select };
+}
+
+it("keeps editable passage annotations in the draft until one send", async (t) => {
+	const { browser, editor, pill, edit, field, save, paragraphs, selectedText, select } = await chat(t);
+	await browser.type("[data-message]", "Draft");
 	await select("[data-transcript-user]");
 	assert.equal(await browser.text(editor), "");
 	await select(paragraphs);
@@ -171,5 +185,144 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 			`Array.from(document.querySelectorAll('[data-transcript-user]')).at(-1).innerText.split('\\n\\n').slice(0, -1)`,
 		),
 		["First passage.", "On its own"],
+	);
+});
+
+const review = "[data-annotation-review-button]";
+const rows = "[data-annotation-row]";
+const toolbar = "[data-annotation-toolbar]";
+const action = (n: number) => `${toolbar} button:nth-child(${n})`;
+
+it("keeps unfinished edits out of sends and resumes them from review", async (t) => {
+	const { browser, field, paragraphs, select, pill, save, edit } = await chat(t);
+	await select(paragraphs);
+	await browser.type(field, "Keep this unfinished");
+	await browser.click("[data-message]");
+	await browser.wait('!document.querySelector("[data-annotation-popup]")');
+	assert.equal(await browser.text(pill), "");
+	await browser.reload();
+	await browser.click(review);
+	assert.match(await browser.text(rows), /Keep this unfinished/);
+	await browser.click(`${rows} button`);
+	await browser.settled(field);
+	const value = () => browser.evaluate(`document.querySelector("${field}").value`);
+	assert.equal(await value(), "Keep this unfinished");
+	await browser.click(save);
+	await browser.click(edit);
+	await browser.settled(field);
+	await browser.evaluate(`document.querySelector("${field}").select()`);
+	await browser.call("Input.insertText", { text: "Unsent revision" });
+	await browser.click("[data-message]");
+	await browser.click(review);
+	const contents = await browser.text(rows);
+	assert.match(contents, /Keep this unfinished/);
+	assert.match(contents, /Unsent revision/);
+	await browser.escape();
+	await browser.click("[data-composer-send]");
+	await browser.wait('document.querySelector("[data-transcript-quoted]")');
+	const sent = await browser.evaluate(
+		'Array.from(document.querySelectorAll("[data-transcript-user]"),e=>e.innerText).at(-1)',
+	);
+	assert.match(String(sent), /Keep this unfinished/);
+	assert.doesNotMatch(String(sent), /Unsent revision/);
+	await browser.click(review);
+	await browser.click(`${rows} button`);
+	await browser.settled(field);
+	assert.equal(await value(), "Unsent revision");
+	await browser.escape();
+	await browser.click(review);
+	assert.equal(await browser.text(rows), "");
+});
+
+it("offers draft-only shortcuts and lets the reader choose overlapping notes", async (t) => {
+	const { browser, field, paragraphs, select, pill } = await chat(t);
+	await browser.click(review);
+	await browser.click("[data-annotation-review] input");
+	await browser.escape();
+	await browser.reload();
+	await browser.settled(paragraphs);
+	await select(paragraphs);
+	await browser.settled(toolbar);
+	assert.deepEqual(
+		await browser.evaluate(`Array.from(document.querySelectorAll("${toolbar} button"),b=>b.textContent)`),
+		["Annotate", "Copy", "Quote", "Explain this", "Why?", "Agree"],
+	);
+	assert.equal(await browser.evaluate(`!!document.querySelector("${field}")`), false);
+	await browser.click(action(1));
+	await browser.settled(field);
+	await browser.escape();
+	// Capture only writes from the Copy button. Never touch the system clipboard.
+	await browser.evaluate(
+		'Object.defineProperty(navigator.clipboard,"writeText",{value:async text=>{window.copied=text}})',
+	);
+	await select(paragraphs);
+	await browser.click(action(2));
+	assert.equal(await browser.evaluate("window.copied"), "First passage.");
+	await select(paragraphs);
+	await browser.click(action(3));
+	assert.match(await browser.text("[data-message]"), /> First passage\./);
+	for (const n of [4, 5, 6]) {
+		await select(paragraphs);
+		await browser.click(action(n));
+		await browser.wait(`document.querySelectorAll("${pill}").length===${n - 3}`);
+	}
+	assert.equal(await browser.evaluate('document.querySelectorAll("[data-transcript-user]").length'), 1);
+	const { x, y, height } = await browser.box(paragraphs);
+	for (const type of ["mousePressed", "mouseReleased"]) {
+		await browser.call("Input.dispatchMouseEvent", {
+			type,
+			x: x + 12,
+			y: y + height / 2,
+			button: "left",
+			clickCount: 1,
+		});
+	}
+	await browser.settled(rows);
+	assert.equal(await browser.evaluate(`document.querySelectorAll("${rows}").length`), 3);
+	assert.match(await browser.text(rows), /using a subagent/);
+	await browser.click(`${rows}:nth-child(2) button`);
+	await browser.settled(field);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "Why?");
+	await browser.escape();
+	await browser.click(review);
+	await browser.click(`${rows}:nth-child(2) button:last-child`);
+	await browser.click("[data-annotation-actions] button:last-child");
+	await browser.wait(`document.querySelectorAll("${pill}").length===2`);
+	assert.deepEqual(
+		await browser.evaluate(
+			`Array.from(document.querySelectorAll("${pill} button:first-child"),b=>b.title).map(t=>t.split(" ")[0])`,
+		),
+		["Explain", "Agree"],
+	);
+});
+
+it("jumps from a pill to an older reply outside the mounted transcript", async (t) => {
+	const script = ["Only this passage.", ...Array.from({ length: 18 }, (_, i) => `Later reply ${i}.`)];
+	const { browser, paragraphs, select, field, save, edit, selectedText } = await chat(t, script);
+	for (let i = 1; i < script.length; i++) {
+		await browser.type("[data-message]", `Turn ${i}`);
+		await browser.enter();
+		await browser.wait(`document.querySelectorAll("[data-transcript-quote]").length===${i + 1}`);
+	}
+	await browser.evaluate(`document.querySelector("${paragraphs}").scrollIntoView()`);
+	await select(paragraphs);
+	await browser.type(field, "Return here");
+	await browser.click(save);
+	await browser.settled(edit);
+	await browser.evaluate('document.querySelector("[data-transcript-scroller]").scrollTop=1e6');
+	await browser.reload();
+	await browser.settled(edit);
+	assert.doesNotMatch(await browser.text("[data-transcript]"), /Only this passage/);
+	await browser.click(edit);
+	await browser.settled(field);
+	assert.deepEqual(await selectedText(), ["Only this passage."]);
+	assert.equal(
+		await browser.evaluate(`(() => {
+			const rect = CSS.highlights.get("rolandk-annotation-selection").values().next().value.getBoundingClientRect();
+			const scroller = document.querySelector("[data-transcript-scroller]");
+			const view = scroller.getBoundingClientRect();
+			return rect.top >= view.top && rect.bottom <= view.bottom && !scroller.matches("[data-restoring],[data-scroll-wanted]");
+		})()`),
+		true,
 	);
 });

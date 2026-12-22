@@ -6,7 +6,7 @@ comments in one message, each paired with the exact words you selected.
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="assets/preview.png">
-  <img src="assets/demo.gif" width="800" alt="Selecting 50 teams and daily sign-ins in a rollout plan, commenting on each, then sending both suggestions together in Pi Roam.">
+  <img src="assets/demo.gif" width="800" alt="Selecting 50 teams and daily sign-ins in a rollout plan, commenting on each, reviewing the draft, then sending both suggestions together in Pi Roam.">
 </picture>
 
 ## Install
@@ -34,11 +34,33 @@ first. Both use the same plugin ID (`rolandk.quote`).
    your selection stays visible as you type.
 2. **Save** the comment. The passage stays highlighted and a pill appears in
    the message box. Repeat for other passages, even in earlier replies.
-3. **Review** by clicking a highlight or its pill. The pill previews the first
-   15 characters of your comment. To remove it, click the pill's close button
-   or **Delete** in the editor, then confirm **Discard**.
+3. **Review** using the speech bubble below the message box. It lists each
+   passage and its full comment. Click a row or a pill to jump to the passage
+   and edit. If highlights overlap, clicking the shared text opens a chooser.
+   To remove a note, click **Delete** or the pill's close button and confirm.
 4. **Send** from the main message box, with or without additional text.
    Saving a comment never sends it. The highlights clear after sending.
+
+### Selection toolbar
+
+**Annotate** comes first. The editor opens by default. To see just the actions
+when you select text, open **Review annotations** and check **Show toolbar
+before opening the editor**. This preference persists on this device.
+
+- **Copy** copies the selected text. **Quote** adds it to the message box
+  as a Markdown quote without a comment.
+- **Explain this** adds an editable request asking the main agent to use a
+  subagent when you send, or explain directly if subagents are unavailable.
+  The button itself does not start a subagent or send a separate message.
+- **Why?** and **Agree** add those exact comments to the draft.
+
+### Unfinished comments
+
+Clicking outside the editor keeps your work. Select the same passage again
+or open **Review annotations** to resume it, even after a reload. Unfinished
+text stays on this device and is never sent. If you're editing a saved comment,
+the last saved version still goes with the message. **Cancel** or **Escape**
+abandons the unfinished edit without changing the saved version.
 
 ### Keyboard shortcuts
 
@@ -75,11 +97,13 @@ Tested with Pi Roam 1.10.0 and 1.11.0 in Chrome. This is a Pi Roam web plugin,
 not an extension for the terminal coding agent.
 
 - **No editor?** Check that the plugin is enabled and you're selecting text
-  in an agent reply in a conversation where you can send messages. Another
-  plugin replacing `ComposerFooterView` may conflict.
+  in an agent reply in a conversation where you can send messages. If you see
+  just the toolbar, click **Annotate**.
 - **Missing highlight?** Open the comment from its pill. Highlighting needs
   the CSS Custom Highlight API and the original passage to be visible in the
-  transcript. The plugin skips a highlight if the rendered text no longer matches.
+  transcript. The plugin opens the saved quote if the passage has changed or
+  cannot be loaded. For annotations made before 1.1 or while an answer was
+  streaming, you may need to scroll back to the reply first.
 
 ## Development
 
@@ -91,9 +115,8 @@ npm run check
 CHROMIUM_BIN=/path/to/chrome npm test
 ```
 
-The checks run TypeScript and Pi Roam's plugin validator. The browser test
-uses an isolated Pi Roam server and a scripted model; no API key is needed.
-It exercises selection, editing, reloads, deletion, and the final sent message.
+The checks run TypeScript and Pi Roam's plugin validator. Browser tests use
+an isolated Pi Roam server and a scripted model; no API key is needed.
 When updating Pi Roam, check the transcript and composer DOM selectors in
 `passages.ts` and `web.tsx` against the new version.
 

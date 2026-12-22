@@ -37,6 +37,10 @@ export function preview(comment: string) {
 	return characters.slice(0, 15).join("") + (characters.length > 15 ? "…" : "");
 }
 
+export function quoted(text: string) {
+	return `\n\n${text.replace(/^/gm, "> ")}\n\n`;
+}
+
 // One editor operation per save or discard. Offsets count a chip as one character.
 export function changeNote(actions: ComposerActions, passage: Passage, id: string | undefined, comment: string | null) {
 	let at: "end" | { start: number; end: number } = "end";
@@ -60,7 +64,7 @@ export function changeNote(actions: ComposerActions, passage: Passage, id: strin
 		kind: "paste",
 		id: id ?? `rolandk-note:${crypto.randomUUID()}:${start}:${end}:${row}`,
 		label: preview(comment),
-		text: `\n\n${quote.replace(/^/gm, "> ")}\n\n${comment}\n\n`,
+		text: `${quoted(quote)}${comment}\n\n`,
 	};
 	actions.insert(chip, { at });
 }
