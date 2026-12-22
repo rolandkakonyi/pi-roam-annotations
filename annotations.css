@@ -35,11 +35,11 @@
 	height: 16px;
 }
 
-[data-annotation-editor] {
+[data-annotation-popup] {
 	position: fixed;
 	inset: auto;
 	margin: 0;
-	width: min(340px, 100vw - 16px);
+	width: min(432px, 100vw - 16px);
 	max-height: calc(100dvh - 16px);
 	padding: 12px;
 	background: var(--semantic-color-background-canvas);
@@ -50,7 +50,7 @@
 	box-shadow: 0 6px 24px rgb(0 0 0 / 24%);
 }
 
-[data-annotation-editor] blockquote {
+[data-annotation-popup] blockquote {
 	margin: 8px 0 12px;
 	padding-inline-start: 10px;
 	border-inline-start: 2px solid #d69a33;
@@ -77,4 +77,108 @@
 
 [data-annotation-cancel] {
 	margin-inline-start: auto;
+}
+
+::highlight(rolandk-annotation-jump) {
+	background-color: #ffd78c;
+	color: #281a05;
+}
+
+[data-annotation-review-button],
+[data-annotation-toolbar] button,
+[data-annotation-review] button {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	color: inherit;
+	background: none;
+	border: none;
+	cursor: pointer;
+	font: inherit;
+	border-radius: 6px;
+	padding: 5px 7px;
+}
+
+[data-annotation-review-button] svg {
+	width: 16px;
+	height: 16px;
+}
+
+[data-annotation-review-button]:hover,
+[data-annotation-review] button:hover,
+[data-annotation-toolbar] button:hover,
+[data-annotation-toolbar] button[aria-pressed="true"] {
+	background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+[data-annotation-unsaved],
+[data-annotation-review] small {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	border-inline-start: 2px solid #d69a33;
+	padding-inline-start: 5px;
+}
+
+[data-annotation-toolbar],
+[data-annotation-review] header,
+[data-annotation-review] label {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	flex-wrap: wrap;
+	font: var(--semantic-typography-ui-secondary);
+}
+
+[data-annotation-toolbar] button:first-child {
+	font-weight: bold;
+}
+
+[data-annotation-popup] p {
+	margin: 10px 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-annotation-review] header {
+	justify-content: space-between;
+	font: inherit;
+}
+
+[data-annotation-rows] {
+	max-height: min(50dvh, 480px);
+	overflow: auto;
+	overscroll-behavior: contain;
+	margin-block: 8px;
+}
+
+[data-annotation-row] {
+	display: flex;
+	align-items: flex-start;
+	padding-block: 6px;
+	border-top: 1px solid var(--semantic-color-border-secondary);
+}
+
+[data-annotation-row] button:first-child {
+	flex: 1;
+	flex-direction: column;
+	align-items: stretch;
+	text-align: start;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	user-select: text;
+}
+
+[data-annotation-row] blockquote {
+	margin: 2px 0 4px;
+	max-height: none;
+}
+
+[data-annotation-row] button + button {
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+
+[data-annotation-toolbar] button:disabled {
+	opacity: 0.5;
+	cursor: default;
 }
