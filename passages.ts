@@ -22,7 +22,7 @@ function selected(scope: Element): Target | undefined {
 	const element = common instanceof Element ? common : common.parentElement;
 	const body = element?.closest(answer);
 	if (!body || body.closest("[data-attach-drop]") !== scope) return;
-	// A committed entry's scroll anchor lets Pi load that row directly, even after a reload.
+	// Prefer the committed entry's stable anchor when matching a rendered row.
 	const keys = body.closest<HTMLElement>("[data-row-key]")?.dataset;
 	const row = keys?.scrollAnchor ?? keys?.rowKey;
 	const quote = selection.toString().trim();
@@ -112,48 +112,21 @@ function paint(name: string, range: Range, priority: number) {
 	};
 }
 
-// Pi's list restoration protocol (pi:page): ask for an unmounted row and wait
-// for the list to report its position. A missing entry never reports one.
-function requestRow(scroller: HTMLElement, row: string) {
-	return new Promise<void>((resolve) => {
-		function finish() {
-			observer.disconnect();
-			clearTimeout(timeout);
-			resolve();
-		}
-		const observer = new MutationObserver(finish);
-		const timeout = setTimeout(finish, 1000);
-		observer.observe(scroller, { attributeFilter: ["data-scroll-wanted-at"] });
-		scroller.dataset.restoring = highlightName;
-		scroller.dataset.scrollWanted = row;
-	});
-}
-
-export async function jumpToPassage(scope: HTMLElement, note: Annotation, fallback: DOMRect): Promise<Target> {
+// Scroll only inside the current transcript. Pi owns loading and restoring older rows.
+export function jumpToPassage(scope: HTMLElement, note: Annotation, fallback: DOMRect): Target {
 	const missing = { passage: note, note, rect: fallback, missing: true };
 	const scroller = scope.querySelector<HTMLElement>("[data-transcript-scroller]");
-	if (!scroller || !scroller.clientHeight) return missing;
-	// Only committed anchors have a direct lookup. Seeking a render key could load every earlier page.
-	const seek = note.row.startsWith("entry:") && !rowFor(scroller, note.row);
-	if (seek && (scroller.dataset.restoring !== undefined || scroller.dataset.scrollWanted !== undefined)) return missing;
-	try {
-		if (seek) await requestRow(scroller, note.row);
-		const range = rangeFor(scroller, note);
-		if (!range) return missing;
-		const rect = range.getBoundingClientRect();
-		if (!rect.height) return missing;
-		const view = scroller.getBoundingClientRect();
-		if (rect.top < view.top || rect.bottom > view.bottom) {
-			scroller.scrollBy({ top: rect.top - view.top + (rect.height - view.height) / 2, behavior: "instant" });
-		}
-		if (CSS.highlights) setTimeout(paint("rolandk-annotation-jump", range, 2), 700);
-		return { passage: note, note, range, rect: range.getBoundingClientRect() };
-	} finally {
-		if (seek && scroller.dataset.restoring === highlightName) {
-			delete scroller.dataset.scrollWanted;
-			delete scroller.dataset.restoring;
-		}
+	if (!scroller?.clientHeight) return missing;
+	const range = rangeFor(scroller, note);
+	if (!range) return missing;
+	const rect = range.getBoundingClientRect();
+	if (!rect.height) return missing;
+	const view = scroller.getBoundingClientRect();
+	if (rect.top < view.top || rect.bottom > view.bottom) {
+		scroller.scrollBy({ top: rect.top - view.top + (rect.height - view.height) / 2, behavior: "instant" });
 	}
+	if (CSS.highlights) setTimeout(paint("rolandk-annotation-jump", range, 2), 700);
+	return { passage: note, note, range, rect: range.getBoundingClientRect() };
 }
 
 // CSS highlights leave the transcript DOM untouched. All open panes share the

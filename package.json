@@ -1,7 +1,7 @@
 {
 	"name": "pi-roam-annotations",
 	"private": true,
-	"version": "1.1.0",
+	"version": "1.1.1",
 	"description": "Comment on passages in Pi Roam replies and send them together in one message.",
 	"license": "MIT",
 	"repository": "github:rolandkakonyi/pi-roam-annotations",

@@ -310,7 +310,7 @@ it("offers draft-only shortcuts and lets the reader choose overlapping notes", a
 	);
 });
 
-it("jumps from a pill to an older reply outside the mounted transcript", async (t) => {
+it("scrolls to loaded passages but opens unloaded quotes without restoring the transcript", async (t) => {
 	const script = ["Only this passage.", ...Array.from({ length: 18 }, (_, i) => `Later reply ${i}.`)];
 	const { browser, paragraphs, select, field, save, edit, selectedText } = await chat(t, script);
 	for (let i = 1; i < script.length; i++) {
@@ -323,20 +323,34 @@ it("jumps from a pill to an older reply outside the mounted transcript", async (
 	await browser.type(field, "Return here");
 	await browser.click(save);
 	await browser.settled(edit);
-	await browser.evaluate('document.querySelector("[data-transcript-scroller]").scrollTop=1e6');
-	await browser.reload();
-	await browser.settled(edit);
-	assert.doesNotMatch(await browser.text("[data-transcript]"), /Only this passage/);
+	const scrollToEnd = () => browser.evaluate('document.querySelector("[data-transcript-scroller]").scrollTop=1e6');
+	await scrollToEnd();
+	await browser.wait(`document.querySelector("${paragraphs}").getBoundingClientRect().bottom < 0`);
+	const originalPage = await browser.evaluate("performance.timeOrigin");
 	await browser.click(edit);
 	await browser.settled(field);
 	assert.deepEqual(await selectedText(), ["Only this passage."]);
 	assert.equal(
 		await browser.evaluate(`(() => {
 			const rect = CSS.highlights.get("rolandk-annotation-selection").values().next().value.getBoundingClientRect();
-			const scroller = document.querySelector("[data-transcript-scroller]");
-			const view = scroller.getBoundingClientRect();
-			return rect.top >= view.top && rect.bottom <= view.bottom && !scroller.matches("[data-restoring],[data-scroll-wanted]");
+			const view = document.querySelector("[data-transcript-scroller]").getBoundingClientRect();
+			return rect.top >= view.top && rect.bottom <= view.bottom;
 		})()`),
 		true,
 	);
+	assert.equal(await browser.evaluate("performance.timeOrigin"), originalPage);
+	await browser.escape();
+	await scrollToEnd();
+
+	// After reopening a long conversation, Pi initially renders just its last rows.
+	await browser.reload();
+	await browser.settled(edit);
+	assert.doesNotMatch(await browser.text("[data-transcript]"), /Only this passage/);
+	const reopenedPage = await browser.evaluate("performance.timeOrigin");
+	await browser.click(edit);
+	await browser.settled(field);
+	assert.equal(await browser.text("[data-annotation-editor] blockquote"), "Only this passage.");
+	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "Return here");
+	assert.doesNotMatch(await browser.text("[data-transcript]"), /Only this passage/);
+	assert.equal(await browser.evaluate("performance.timeOrigin"), reopenedPage);
 });

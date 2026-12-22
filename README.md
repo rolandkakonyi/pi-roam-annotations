@@ -35,8 +35,9 @@ first. Both use the same plugin ID (`rolandk.quote`).
 2. **Save** the comment. The passage stays highlighted and a pill appears in
    the message box. Repeat for other passages, even in earlier replies.
 3. **Review** using the speech bubble below the message box. It lists each
-   passage and its full comment. Click a row or a pill to jump to the passage
-   and edit. If highlights overlap, clicking the shared text opens a chooser.
+   passage and its full comment. Click a row or pill to edit. The transcript
+   scrolls to the passage only if it is already loaded. Click overlapping
+   highlights to choose a comment.
    To remove a note, click **Delete** or the pill's close button and confirm.
 4. **Send** from the main message box, with or without additional text.
    Saving a comment never sends it. The highlights clear after sending.
@@ -101,9 +102,8 @@ not an extension for the terminal coding agent.
   just the toolbar, click **Annotate**.
 - **Missing highlight?** Open the comment from its pill. Highlighting needs
   the CSS Custom Highlight API and the original passage to be visible in the
-  transcript. The plugin opens the saved quote if the passage has changed or
-  cannot be loaded. For annotations made before 1.1 or while an answer was
-  streaming, you may need to scroll back to the reply first.
+  transcript. If the passage has changed or isn't loaded, the editor shows
+  the saved quote without requesting older messages.
 
 ## Development
 
