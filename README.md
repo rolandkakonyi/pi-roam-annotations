@@ -108,16 +108,34 @@ not an extension for the terminal coding agent.
 
 ## Development
 
-Use Node.js 26.15.1 or later, npm, and Chrome or Chromium. From a clone:
+Use Node.js 26.15.1 or later, npm, and Chrome or Chromium. From the repository
+root, set `CHROMIUM_BIN` to the browser executable and run the same checks as
+[CI](.github/workflows/ci.yml):
 
 ```sh
+export CHROMIUM_BIN="/path/to/chrome"
 npm ci --ignore-scripts
 npm run check
-CHROMIUM_BIN=/path/to/chrome npm test
+npm test
 ```
 
-The checks run TypeScript and Pi Roam's plugin validator. Browser tests use
-an isolated Pi Roam server and a scripted model; no API key is needed.
+`npm run check` runs TypeScript and Pi Roam's plugin validator. `npm test`
+runs the full browser suite against an isolated Pi Roam server with a scripted
+model. You don't need an API key or a running Pi Roam installation.
+
+To run just one case while iterating, match part of its name in
+[`test/selection.test.ts`](test/selection.test.ts). For example, with
+`CHROMIUM_BIN` still set:
+
+```sh
+node --import @earendil-works/pi-roam/v1/testing/register \
+  --test --test-timeout=90000 --test-name-pattern='unfinished edits' test/selection.test.ts
+```
+
+Check that the intended test ran, then run the full suite before submitting
+code changes. The `chat()` fixture copies plugin files to a temporary directory
+so Pi Roam doesn't discover a second set of built-in plugins under `node_modules`.
+If you add or rename a runtime file, update the copy list in `chat()` too.
 When updating Pi Roam, check the transcript and composer DOM selectors in
 `passages.ts` and `web.tsx` against the new version.
 
