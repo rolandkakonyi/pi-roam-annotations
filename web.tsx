@@ -2,7 +2,7 @@ import { Chip, Composer } from "@earendil-works/elanor-react";
 import { arr, bool, defineFacet, int, obj, str } from "@earendil-works/pi-roam/v1";
 import { ChatBubbleIcon, plugin, ReplyIcon, useMe, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { composerPart, type ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Annotation, annotations, changeNote, preview, sameNotes, quoted } from "./annotations.ts";
 import { Editor, Review } from "./panels.tsx";
@@ -55,13 +55,8 @@ function Annotations({ draft }: { draft: string }) {
 		[],
 	);
 	const [panel, setPanel] = useState<Panel>();
-	const navigation = useRef(0);
-	function show(next?: Panel) {
-		navigation.current++;
-		setPanel(next);
-	}
 	function edit(target: Target, id = target.note?.id ?? crypto.randomUUID()) {
-		show({ kind: "edit", target, id });
+		setPanel({ kind: "edit", target, id });
 	}
 	const onSelection = useEffectEvent((target: Target) => {
 		const { row, start, end, quote } = target.passage;
@@ -74,7 +69,7 @@ function Annotations({ draft }: { draft: string }) {
 	const onHighlight = useEffectEvent((matches: Target[]) => {
 		const first = matches[0]!;
 		if (matches.length === 1) edit(first);
-		else show({ kind: "review", choices: matches, rect: first.rect });
+		else setPanel({ kind: "review", choices: matches, rect: first.rect });
 	});
 	useEffect(() => (scope ? watchSelection(scope, onSelection) : undefined), [scope]);
 	useEffect(() => (scope ? highlight(scope, notes, onHighlight) : undefined), [scope, notes]);
@@ -82,16 +77,9 @@ function Annotations({ draft }: { draft: string }) {
 	const target = active?.target;
 	useLayoutEffect(() => (scope ? highlightSelection(scope, target) : undefined), [scope, target]);
 
-	async function open(note: Annotation, rect: DOMRect, discard = false) {
+	function open(note: Annotation, rect: DOMRect, discard = false) {
 		if (!scope) return;
-		if (discard) {
-			edit({ note, passage: note, rect, discard });
-			return;
-		}
-		show();
-		const ticket = navigation.current;
-		const next = await jumpToPassage(scope, note, rect);
-		if (ticket === navigation.current) edit(next);
+		edit(discard ? { note, passage: note, rect, discard } : jumpToPassage(scope, note, rect));
 	}
 	const saved = notes.find((n) => n.id === active?.id);
 	const work = pending.find((n) => n.id === active?.id);
@@ -114,12 +102,12 @@ function Annotations({ draft }: { draft: string }) {
 			changeNote(actions, active.target.passage, saved?.id, comment);
 		}
 		setPending((before) => before.filter((p) => p.id !== active.id));
-		show();
+		setPanel(undefined);
 	}
 	function quote() {
 		if (!target) return;
-		actions.insert(quoted(target.passage.quote), { at: "end" });
-		show();
+		actions.insert(quoted(target.passage.quote), { at: "end", startLine: true });
+		setPanel(undefined);
 		actions.focus();
 	}
 	const count = notes.length + pending.filter((p) => !notes.some((n) => n.id === p.id)).length;
@@ -133,7 +121,7 @@ function Annotations({ draft }: { draft: string }) {
 				title={label}
 				data-annotation-review-button=""
 				aria-expanded={panel?.kind === "review"}
-				onClick={(e) => show({ kind: "review", rect: e.currentTarget.getBoundingClientRect() })}
+				onClick={(e) => setPanel({ kind: "review", rect: e.currentTarget.getBoundingClientRect() })}
 			>
 				<ChatBubbleIcon />
 				{count > 0 && count}
@@ -150,7 +138,7 @@ function Annotations({ draft }: { draft: string }) {
 					setToolbar={setToolbar}
 					open={open}
 					choose={edit}
-					close={() => show()}
+					close={() => setPanel(undefined)}
 				/>
 			)}
 			{active && (
@@ -162,7 +150,7 @@ function Annotations({ draft }: { draft: string }) {
 					toolbar={toolbar}
 					update={update}
 					finish={finish}
-					close={() => show()}
+					close={() => setPanel(undefined)}
 					quote={quote}
 				/>
 			)}

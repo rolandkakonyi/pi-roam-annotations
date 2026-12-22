@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.1.1]
+
+- Start a selection quote on a fresh line without adding leading or duplicate line breaks.
+- Scroll only to passages already in the transcript. For unloaded replies, open
+  the saved quote without triggering transcript restoration.
+
 ## [1.1.0]
 
 - Jump to the original passage from an annotation pill or the review panel.
