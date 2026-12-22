@@ -32,13 +32,14 @@ first. Both use the same plugin ID (`rolandk.quote`).
 
 1. **Select text** within one agent reply. The editor opens immediately, and
    your selection stays visible as you type.
-2. **Save** the comment. The passage stays highlighted and a pill appears in
-   the message box. Repeat for other passages, even in earlier replies.
+2. **Save** the comment. The passage stays highlighted and a card appears in
+   the message box. The first line previews your comment; the second shows
+   the quoted passage. Repeat for other passages, even in earlier replies.
 3. **Review** using the speech bubble below the message box. It lists each
-   passage and its full comment. Click a row or pill to edit. The transcript
+   passage and its full comment. Click a row or card to edit. The transcript
    scrolls to the passage only if it is already loaded. Click overlapping
    highlights to choose a comment.
-   To remove a note, click **Delete** or the pill's close button and confirm.
+   To remove a note, click **Delete** or the card's close button and confirm.
 4. **Send** from the main message box, with or without additional text.
    Saving a comment never sends it. The highlights clear after sending.
 
@@ -100,7 +101,7 @@ not an extension for the terminal coding agent.
 - **No editor?** Check that the plugin is enabled and you're selecting text
   in an agent reply in a conversation where you can send messages. If you see
   just the toolbar, click **Annotate**.
-- **Missing highlight?** Open the comment from its pill. Highlighting needs
+- **Missing highlight?** Open the comment from its card. Highlighting needs
   the CSS Custom Highlight API and the original passage to be visible in the
   transcript. If the passage has changed or isn't loaded, the editor shows
   the saved quote without requesting older messages.

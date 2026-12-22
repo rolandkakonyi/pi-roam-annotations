@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.2.0]
+
+- Show each annotation in the composer as a two-line card with the comment
+  preview above a muted excerpt of the selected passage.
+
 ## [1.1.1]
 
 - Start a selection quote on a fresh line without adding leading or duplicate line breaks.
