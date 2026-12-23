@@ -1,5 +1,7 @@
 # Pi Roam Annotations
 
+[![npm version for pi-roam-annotations](https://img.shields.io/npm/v/pi-roam-annotations.svg)](https://www.npmjs.com/package/pi-roam-annotations)
+
 Select text in a [Pi Roam](https://github.com/earendil-works/pi/tree/main/apps/roam)
 reply, write a comment, and keep reading. When you're ready, send all your
 comments in one message, each paired with the exact words you selected.
@@ -9,24 +11,27 @@ comments in one message, each paired with the exact words you selected.
   <img src="assets/demo.gif" width="800" alt="Selecting 50 teams and daily sign-ins in a rollout plan, commenting on each, reviewing the draft, then sending both suggestions together in Pi Roam.">
 </picture>
 
-## Install
+## Installation
 
-In Pi Roam, open **Plugins → Add plugin**, paste the following source, and
-confirm the installation:
+Requires Pi Roam 1.x from version 1.10.0 and Node.js 26.15.1 or later.
+In **Plugins → Add plugin**, paste this source for the latest npm release
+and confirm the installation:
 
 ```text
-git:github.com/rolandkakonyi/pi-roam-annotations
+npm:pi-roam-annotations
 ```
 
 Or, with Pi Roam running:
 
 ```sh
-pi-roam plugin install git:github.com/rolandkakonyi/pi-roam-annotations
+pi-roam plugin install npm:pi-roam-annotations
 ```
 
-This follows the repository's default branch. Use the Plugins page to check
-for updates. If you already use **Add to chat**, remove its old folder source
-first. Both use the same plugin ID (`rolandk.quote`).
+To follow the repository's default branch instead, use
+`git:github.com/rolandkakonyi/pi-roam-annotations`. Install only one source:
+both use the same plugin ID (`rolandk.quote`). If you already use
+**Add to chat**, remove its old folder source first. Check for updates on the
+Plugins page.
 
 ## Annotate a reply
 
