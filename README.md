@@ -142,4 +142,4 @@ When updating Pi Roam, check the transcript and composer DOM selectors in
 Bug reports and pull requests are welcome. For UI issues, include your Pi Roam
 and browser versions and a minimal example without private chat content.
 
-[Changelog](CHANGELOG.md) · [MIT license](LICENSE)
+[Contributing](https://github.com/rolandkakonyi/pi-roam-annotations/blob/main/CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)

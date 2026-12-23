@@ -1,10 +1,30 @@
 {
 	"name": "pi-roam-annotations",
-	"private": true,
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
 	"version": "1.2.1",
 	"description": "Comment on passages in Pi Roam replies and send them together in one message.",
+	"keywords": ["pi-roam", "pi-roam-plugin", "annotations", "comments"],
 	"license": "MIT",
-	"repository": "github:rolandkakonyi/pi-roam-annotations",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/rolandkakonyi/pi-roam-annotations.git"
+	},
+	"files": [
+		"plugin.json",
+		"plugin.ts",
+		"tsconfig.json",
+		"web.tsx",
+		"panels.tsx",
+		"passages.ts",
+		"annotations.ts",
+		"annotations.css",
+		"CHANGELOG.md",
+		"assets/demo.gif",
+		"assets/preview.png"
+	],
 	"type": "module",
 	"engines": {
 		"node": ">=26.15.1"
