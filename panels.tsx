@@ -53,9 +53,20 @@ function Popup({ rect, label, close, cancel = close, focus, children }: PopupPro
 			aria-label={label}
 			onKeyDown={(event) => {
 				event.stopPropagation();
-				if (!event.nativeEvent.isComposing && event.key === "Escape") {
+				if (event.nativeEvent.isComposing) return;
+				if (event.key === "Escape") {
 					event.preventDefault();
 					cancel();
+				} else if (event.key === "Tab") {
+					const controls = event.currentTarget.querySelectorAll<HTMLElement>(
+						"button:enabled, textarea:enabled, input:enabled, blockquote[tabindex]",
+					);
+					const first = controls[0];
+					const last = controls[controls.length - 1];
+					if (event.target === (event.shiftKey ? first : last)) {
+						event.preventDefault();
+						(event.shiftKey ? last : first)?.focus();
+					}
 				}
 			}}
 		>
@@ -156,7 +167,7 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 							target.note && <strong>{saved ? "Edit annotation" : "Resume annotation"}</strong>
 						)}
 						{target.missing && <p role="status">Original passage unavailable. Showing the saved quote.</p>}
-						<blockquote>{discard ? text || saved?.comment || passage : passage}</blockquote>
+						<blockquote tabIndex={0}>{discard ? text || saved?.comment || passage : passage}</blockquote>
 					</>
 				)}
 				{typing && (
