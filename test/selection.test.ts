@@ -70,11 +70,20 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 			getSelection().selectAllChildren(document.querySelector("${selector}"));
 		})`);
 	}
-	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select };
+	// Include the click Chrome generates on release, unlike selectAllChildren.
+	async function drag(selector: string, distance?: number) {
+		const { x, y, width, height } = await browser.box(selector);
+		const at = { y: y + height / 2, button: "left", clickCount: 1 };
+		const end = x + (distance ?? width - 1);
+		await browser.call("Input.dispatchMouseEvent", { ...at, type: "mousePressed", x: x + 1, buttons: 1 });
+		await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", x: end, buttons: 1 });
+		await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseReleased", x: end });
+	}
+	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag };
 }
 
 it("keeps editable passage annotations in the draft until one send", async (t) => {
-	const { browser, editor, pill, edit, field, save, paragraphs, selectedText, select } = await chat(t);
+	const { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag } = await chat(t);
 	await browser.type("[data-message]", "Draft");
 	await select("[data-transcript-user]");
 	assert.equal(await browser.text(editor), "");
@@ -86,12 +95,7 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 	assert.deepEqual(await selectedText(), []);
 	assert.equal(await browser.text("[data-message]"), "Draft");
 
-	// Drag across just the second paragraph, including the click generated on release.
-	const { x, y, width, height } = await browser.box(`${paragraphs}:last-of-type`);
-	const at = { y: y + height / 2, button: "left", clickCount: 1 };
-	await browser.call("Input.dispatchMouseEvent", { ...at, type: "mousePressed", x: x + 1, buttons: 1 });
-	await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", x: x + width - 1, buttons: 1 });
-	await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseReleased", x: x + width - 1 });
+	await drag(`${paragraphs}:last-of-type`);
 	await browser.settled(field);
 	assert.equal(await browser.text(`${editor} blockquote`), "selected words");
 	assert.equal(
@@ -199,6 +203,115 @@ const review = "[data-annotation-review-button]";
 const rows = "[data-annotation-row]";
 const toolbar = "[data-annotation-toolbar]";
 const action = (n: number) => `${toolbar} button:nth-child(${n})`;
+
+it("keeps a drag ending on a highlight separate from its unfinished edit", async (t) => {
+	const { browser, paragraphs, field, save, edit, select, editor, drag } = await chat(t);
+	await select(paragraphs);
+	await browser.type(field, "Original");
+	await browser.click(save);
+	await browser.click(edit);
+	await browser.settled(field);
+	await browser.evaluate(`document.querySelector("${field}").select()`);
+	await browser.call("Input.insertText", { text: "Unfinished revision" });
+	await browser.click("[data-message]");
+
+	await drag(paragraphs, 40);
+	await browser.settled(field);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "");
+	const excerpt = await browser.text(`${editor} blockquote`);
+	assert.ok(excerpt.length > 0 && excerpt.length < "First passage.".length && "First passage.".startsWith(excerpt));
+	await browser.escape();
+	await browser.click(review);
+	assert.match(await browser.text(rows), /Unfinished revision/);
+});
+
+it("hits only the text of a multi-paragraph highlight", async (t) => {
+	const { browser, select, field, save, edit, editor, paragraphs } = await chat(t, ["Intro.\n\nTiny.\n\nEnd."]);
+	await select("[data-transcript-answer] [data-transcript-markdown]");
+	await browser.type(field, "Whole reply");
+	await browser.click(save);
+	await browser.settled(edit);
+	const { x, y, width, height } = await browser.box(`${paragraphs}:nth-of-type(2)`);
+	async function click(offset: number) {
+		for (const type of ["mousePressed", "mouseReleased"]) {
+			await browser.call("Input.dispatchMouseEvent", {
+				type,
+				x: x + offset,
+				y: y + height / 2,
+				button: "left",
+				clickCount: 1,
+			});
+		}
+	}
+	await click(width - 10);
+	assert.equal(await browser.text(editor), "");
+	await click(10);
+	await browser.settled(field);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "Whole reply");
+});
+
+it("restores a highlight across collapsed details without quoting hidden text", async (t) => {
+	const { browser, select, field, save, edit, editor, selectedText } = await chat(t, [
+		"Intro.\n\n<details>\n<summary>More info</summary>\n\nHidden text\n\n</details>\n\nEnd.",
+	]);
+	await browser.settled("[data-transcript-answer] details:not([open])");
+	await select("[data-transcript-answer] [data-transcript-markdown]");
+	await browser.type(field, "Visible words");
+	await browser.click(save);
+	await browser.settled(edit);
+	await browser.reload();
+	await browser.settled("[data-transcript-answer] details:not([open])");
+	await browser.click(edit);
+	await browser.settled(field);
+	assert.doesNotMatch(await browser.text(editor), /unavailable|Hidden text/);
+	assert.equal(((await selectedText()) as string[]).join(""), "Intro.More infoEnd.");
+	assert.equal(
+		await browser.evaluate('Array.from(CSS.highlights.get("rolandk-annotations") ?? [], String).join("")'),
+		"Intro.More infoEnd.",
+	);
+});
+
+it("keeps Escape available after tabbing past the last editor action", async (t) => {
+	const { browser, paragraphs, field, save, select, editor, edit } = await chat(t, [
+		"One\nTwo\nThree\nFour\nFive\nSix\nSeven",
+	]);
+	await select(paragraphs);
+	await browser.type(field, "Cancel this");
+	await browser.evaluate(`document.querySelector("${save}").focus()`);
+	async function tab(modifiers: number) {
+		for (const type of ["keyDown", "keyUp"]) {
+			await browser.call("Input.dispatchKeyEvent", {
+				type,
+				key: "Tab",
+				code: "Tab",
+				windowsVirtualKeyCode: 9,
+				modifiers,
+			});
+		}
+	}
+	await tab(0);
+	assert.equal(await browser.evaluate(`document.activeElement === document.querySelector("${action(1)}")`), true);
+	await tab(8);
+	assert.equal(await browser.evaluate(`document.activeElement === document.querySelector("${save}")`), true);
+	await browser.escape();
+	await browser.wait(`!document.querySelector("${editor}")`);
+	await browser.click(review);
+	assert.equal(await browser.text(rows), "");
+	await browser.escape();
+
+	await select(paragraphs);
+	await browser.type(field, "Keep this");
+	await browser.click(save);
+	await browser.click(edit);
+	await browser.settled(field);
+	await tab(8);
+	assert.equal(
+		await browser.evaluate(
+			`document.activeElement === document.querySelector("${editor} blockquote") && document.activeElement.scrollHeight > document.activeElement.clientHeight`,
+		),
+		true,
+	);
+});
 
 it("keeps unfinished edits out of sends and resumes them from review", async (t) => {
 	const { browser, field, paragraphs, select, pill, save, edit } = await chat(t);

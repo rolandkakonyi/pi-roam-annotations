@@ -67,6 +67,9 @@ function Annotations({ draft }: { draft: string }) {
 		edit(target, previous?.id);
 	});
 	const onHighlight = useEffectEvent((matches: Target[]) => {
+		// A drag opens the editor on pointerup. Focusing it collapses the native
+		// selection before the trailing click reaches the underlying highlight.
+		if (panel?.kind === "edit" && !panel.target.note) return;
 		const first = matches[0]!;
 		if (matches.length === 1) edit(first);
 		else setPanel({ kind: "review", choices: matches, rect: first.rect });

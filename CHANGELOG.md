@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.1]
+
+- Dragging over a highlight starts a new annotation without disturbing an
+  unfinished edit on the existing one.
+- Click highlighted text, not the blank space beside it, to edit a comment.
+  Highlights across collapsed details now follow only the visible text.
+- Tab and Shift+Tab stay inside annotation dialogs so Escape remains available.
+
 ## [1.2.0]
 
 - Show each annotation in the composer as a two-line card with the comment
