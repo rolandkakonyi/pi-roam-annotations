@@ -43,5 +43,6 @@ and make sure CI passes.
 
 ## Security and licensing
 
-Never disclose vulnerabilities in public issues or pull requests. Contributions
-follow the [MIT license](LICENSE). Preserve third-party licenses and attribution.
+[Report vulnerabilities privately](SECURITY.md), never in public issues or
+pull requests. Contributions follow the [MIT license](LICENSE). Preserve
+third-party licenses and attribution.
