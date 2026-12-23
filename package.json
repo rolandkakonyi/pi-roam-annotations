@@ -1,6 +1,9 @@
 {
 	"name": "pi-roam-annotations",
-	"private": true,
+	"publishConfig": {
+		"access": "public",
+		"registry": "https://registry.npmjs.org/"
+	},
 	"version": "1.2.1",
 	"description": "Comment on passages in Pi Roam replies and send them together in one message.",
 	"keywords": ["pi-roam", "pi-roam-plugin", "annotations", "comments"],
