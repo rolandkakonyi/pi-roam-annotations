@@ -430,6 +430,63 @@ it("offers draft-only shortcuts and lets the reader choose overlapping notes", a
 	);
 });
 
+it("copies the selected passage with Ctrl/Cmd+C before a comment is written", async (t) => {
+	const { browser, editor, field, paragraphs, select } = await chat(t);
+	const mockClipboard = () =>
+		browser.evaluate(
+			'Object.defineProperty(navigator.clipboard,"writeText",{value:async text=>{window.copied=text}})',
+		);
+	await mockClipboard();
+	async function copyKey(modifiers: number) {
+		for (const type of ["keyDown", "keyUp"]) {
+			await browser.call("Input.dispatchKeyEvent", {
+				type,
+				key: "c",
+				code: "KeyC",
+				windowsVirtualKeyCode: 67,
+				modifiers,
+			});
+		}
+	}
+	// The editor opens with its textarea focused: Ctrl+C copies the passage and closes it like Copy.
+	await select(paragraphs);
+	await browser.settled(field);
+	await copyKey(2);
+	await browser.wait('window.copied === "First passage."');
+	await browser.wait(`!document.querySelector("${editor}")`);
+
+	// With the toolbar first, focus sits on Annotate while the native selection remains: Cmd+C copies it too.
+	await browser.click(review);
+	await browser.click("[data-annotation-review] input");
+	await browser.escape();
+	await browser.reload();
+	await browser.settled(paragraphs);
+	await mockClipboard();
+	await select(paragraphs);
+	await browser.settled(toolbar);
+	assert.equal(await browser.evaluate(`document.activeElement === document.querySelector("${action(1)}")`), true);
+	await browser.evaluate("window.copied = undefined");
+	await copyKey(4);
+	await browser.wait('window.copied === "First passage."');
+	await browser.wait(`!document.querySelector("${editor}")`);
+
+	// Once a comment is typed, the shortcut leaves copying to the textarea.
+	await select(paragraphs);
+	await browser.settled(toolbar);
+	await browser.click(action(1));
+	await browser.settled(field);
+	await browser.type(field, "Keep native copy");
+	await browser.evaluate("window.copied = undefined");
+	const prevented = await browser.evaluate(`(() => {
+		const event = new KeyboardEvent("keydown", { key: "c", code: "KeyC", ctrlKey: true, bubbles: true, cancelable: true });
+		document.activeElement.dispatchEvent(event);
+		return event.defaultPrevented;
+	})()`);
+	assert.equal(prevented, false);
+	assert.equal(await browser.evaluate("window.copied === undefined"), true);
+	await browser.escape();
+});
+
 it("scrolls to loaded passages but opens unloaded quotes without restoring the transcript", async (t) => {
 	const script = ["Only this passage.", ...Array.from({ length: 18 }, (_, i) => `Later reply ${i}.`)];
 	const { browser, paragraphs, select, field, save, edit, selectedText } = await chat(t, script);

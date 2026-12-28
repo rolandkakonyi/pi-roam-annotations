@@ -1,5 +1,14 @@
 import { Button, TextArea } from "@earendil-works/elanor-react";
-import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+	type ClipboardEvent as ReactClipboardEvent,
+	type KeyboardEvent as ReactKeyboardEvent,
+	type ReactNode,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { createPortal } from "react-dom";
 import type { Annotation } from "./annotations.ts";
 import type { Target } from "./passages.ts";
@@ -118,6 +127,28 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 		}
 	}
 	const canUseActions = !target.note && !discard;
+	// Before a comment is written, Ctrl/Cmd+C copies the selected passage from
+	// the toolbar button, the editor or the blockquote, including on layouts
+	// where the browser's native copy would target a button or an empty field.
+	const copiesPassage = !saved && !text;
+	function selectionIsPassage() {
+		const selected = document.getSelection()?.toString().trim();
+		return !selected || selected === passage.trim();
+	}
+	function copyPassage(event: ReactClipboardEvent<HTMLElement>) {
+		if (!copiesPassage || event.defaultPrevented || !selectionIsPassage()) return;
+		event.clipboardData.setData("text/plain", passage);
+		event.preventDefault();
+	}
+	function copyShortcut(event: ReactKeyboardEvent<HTMLElement>) {
+		if (!copiesPassage || event.defaultPrevented || event.nativeEvent.isComposing) return;
+		if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+		const key = event.key.toLowerCase();
+		if (event.code !== "KeyC" && key !== "c" && key !== "с") return;
+		if (!selectionIsPassage()) return;
+		event.preventDefault();
+		void copy();
+	}
 	return (
 		<Popup
 			rect={target.rect}
@@ -126,7 +157,7 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 			cancel={cancel}
 			focus={discard ? "[data-annotation-cancel]" : typing ? "textarea" : "button"}
 		>
-			<div data-annotation-editor="">
+			<div data-annotation-editor="" onCopy={copyPassage} onKeyDown={copyShortcut}>
 				{canUseActions && (
 					<div data-annotation-toolbar="" role="group" aria-label="Passage actions">
 						<button
@@ -182,11 +213,6 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 										event.preventDefault();
 										if (comment) finish(comment);
 									}
-								}}
-								onCopy={(event) => {
-									if (saved || text) return;
-									event.clipboardData.setData("text/plain", passage);
-									event.preventDefault();
 								}}
 								value={text}
 								onValueChange={update}

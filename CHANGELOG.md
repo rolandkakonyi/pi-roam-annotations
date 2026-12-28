@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Ctrl/Cmd+C copies the selected passage before a comment is written, whether
+  the editor or the toolbar-first controls have focus.
+
 ## [1.2.1]
 
 - Dragging over a highlight starts a new annotation without disturbing an
