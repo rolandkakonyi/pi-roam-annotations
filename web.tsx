@@ -4,7 +4,7 @@ import { ChatBubbleIcon, plugin, useMe, usePageSlot } from "@earendil-works/pi-r
 import { composerPart, type ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Annotation, annotations, changeNote, preview, sameNotes, quoted } from "./annotations.ts";
+import { type Annotation, annotations, changeNote, type Passage, preview, sameNotes, quoted } from "./annotations.ts";
 import { Editor, Review } from "./panels.tsx";
 import { highlight, highlightSelection, jumpToPassage, type Target, watchSelection } from "./passages.ts";
 import "./annotations.css";
@@ -63,10 +63,11 @@ function Annotations({ draft }: { draft: string }) {
 	}
 	const onSelection = useEffectEvent((target: Target) => {
 		const { row, start, end, quote } = target.passage;
-		const previous = pending.find(
-			(p) =>
-				p.row === row && p.start === start && p.end === end && p.quote === quote && !notes.some((n) => n.id === p.id),
-		);
+		const matches = (p: Passage) => p.row === row && p.start === start && p.end === end && p.quote === quote;
+		// On touch, pointerup can still report the toolbar's selection before the
+		// outside tap clears it. Remounting the editor would lose that tap.
+		if (panel?.kind === "edit" && !panel.target.note && matches(panel.target.passage)) return;
+		const previous = pending.find((p) => matches(p) && !notes.some((n) => n.id === p.id));
 		edit(target, previous?.id);
 	});
 	const onHighlight = useEffectEvent((matches: Target[]) => {

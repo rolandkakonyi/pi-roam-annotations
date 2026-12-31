@@ -417,6 +417,20 @@ it("keeps Escape available after tabbing past the last editor action", async (t)
 	assert.equal(await browser.evaluate(`document.activeElement.matches("${edit}")`), true);
 });
 
+it("dismisses the phone toolbar with one tap on another paragraph", async (t) => {
+	const { browser, select, paragraphs, field, tap } = await chat(t, ["First passage.\n\nNext passage."], PHONE);
+	await browser.click(review);
+	await browser.click("[data-annotation-review] input");
+	await browser.escape();
+	await select(paragraphs);
+	await browser.settled(toolbar);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}") === null`), true);
+	const { x, y, height } = await browser.box(`${paragraphs}:last-of-type`);
+	await tap(x + 12, y + height / 2);
+	await browser.wait("getSelection().isCollapsed");
+	assert.equal(await browser.text(toolbar), "");
+});
+
 it("keeps the phone editor visible through keyboard dismissal and transcript swipes", async (t) => {
 	const text = "A long sentence to read. ".repeat(6).trim();
 	const reply = Array.from({ length: 12 }, (_, i) => `Paragraph ${i}. ${text}`).join("\n\n");
