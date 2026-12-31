@@ -7,7 +7,7 @@ import type { Target } from "./passages.ts";
 type PopupProps = {
 	rect: DOMRect;
 	label: string;
-	close: () => void;
+	close: (reason?: "outside") => void;
 	cancel?: () => void;
 	focus: string;
 	children: ReactNode;
@@ -18,31 +18,64 @@ function Popup({ rect, label, close, cancel = close, focus, children }: PopupPro
 	useLayoutEffect(() => {
 		const element = popup.current!;
 		element.showPopover();
+		// Phone keyboards can shrink or pan just the visual viewport, not the layout viewport.
+		const viewport = window.visualViewport;
 		const position = () => {
 			const gap = 8;
+			const top = (viewport?.offsetTop ?? 0) + gap;
+			const leftEdge = (viewport?.offsetLeft ?? 0) + gap;
+			const height = (viewport?.height ?? window.innerHeight) - gap * 2;
+			const width = (viewport?.width ?? window.innerWidth) - gap * 2;
+			element.style.maxHeight = `${height}px`;
+			element.style.maxWidth = `${width}px`;
 			const left = rect.left + (rect.width - element.offsetWidth) / 2;
 			const above = rect.top - element.offsetHeight - gap;
-			const below = Math.min(rect.bottom + gap, window.innerHeight - element.offsetHeight - gap);
-			element.style.left = `${Math.max(gap, Math.min(left, window.innerWidth - element.offsetWidth - gap))}px`;
-			element.style.top = `${Math.max(gap, above >= gap ? above : below)}px`;
+			const y = above >= top ? above : rect.bottom + gap;
+			element.style.left = `${Math.max(leftEdge, Math.min(left, leftEdge + width - element.offsetWidth))}px`;
+			element.style.top = `${Math.max(top, Math.min(y, top + height - element.offsetHeight))}px`;
+			// A long quote can push the focused field below the fold on a short screen.
+			const field = element.querySelector("textarea:focus");
+			if (field) {
+				const bottom = field.getBoundingClientRect().bottom - element.getBoundingClientRect().bottom;
+				if (bottom > 0) element.scrollTop += bottom + gap;
+			}
 		};
 		position();
 		const observer = new ResizeObserver(position);
 		observer.observe(element);
 		window.addEventListener("resize", position);
+		viewport?.addEventListener("resize", position);
+		viewport?.addEventListener("scroll", position);
 		return () => {
 			observer.disconnect();
 			window.removeEventListener("resize", position);
+			viewport?.removeEventListener("resize", position);
+			viewport?.removeEventListener("scroll", position);
 		};
 	}, [rect, focus]);
 	useLayoutEffect(() => popup.current?.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true }), [focus]);
 	const dismiss = useEffectEvent(close);
 	useEffect(() => {
-		function outside(event: PointerEvent) {
-			if (!popup.current?.contains(event.target as Node)) dismiss();
+		// A touch can turn into a scroll. Only a tap dismisses, and the first tap
+		// on the transcript while typing is for putting the keyboard away.
+		let outsideTap = false;
+		function down(event: PointerEvent) {
+			outsideTap = false;
+			if (popup.current?.contains(event.target as Node)) return;
+			if (event.pointerType !== "touch") return dismiss("outside");
+			const typing = popup.current?.querySelector("textarea:focus");
+			outsideTap = !(typing && event.target instanceof Element && event.target.closest("[data-transcript]"));
 		}
-		document.addEventListener("pointerdown", outside, true);
-		return () => document.removeEventListener("pointerdown", outside, true);
+		function click(event: MouseEvent) {
+			if (outsideTap && !popup.current?.contains(event.target as Node)) dismiss("outside");
+			outsideTap = false;
+		}
+		document.addEventListener("pointerdown", down, true);
+		document.addEventListener("click", click, true);
+		return () => {
+			document.removeEventListener("pointerdown", down, true);
+			document.removeEventListener("click", click, true);
+		};
 	}, []);
 	return createPortal(
 		<div
@@ -51,6 +84,8 @@ function Popup({ rect, label, close, cancel = close, focus, children }: PopupPro
 			popover="manual"
 			role="dialog"
 			aria-label={label}
+			// Don't let the composer's focus guard keep the keyboard up when tapping the quote.
+			onMouseDown={(event) => event.stopPropagation()}
 			onKeyDown={(event) => {
 				event.stopPropagation();
 				if (event.nativeEvent.isComposing) return;
@@ -83,7 +118,7 @@ type EditorProps = {
 	toolbar: boolean;
 	update: (comment: string) => void;
 	finish: (comment?: string | null) => void;
-	close: () => void;
+	close: PopupProps["close"];
 	quote: () => void;
 };
 
@@ -229,7 +264,7 @@ type ReviewProps = {
 	setToolbar: (value: boolean) => void;
 	choose: (target: Target) => void;
 	open: (note: Annotation, rect: DOMRect, discard?: boolean) => void;
-	close: () => void;
+	close: PopupProps["close"];
 };
 
 export function Review({ rect, notes, pending, choices, toolbar, setToolbar, choose, open, close }: ReviewProps) {
@@ -242,7 +277,7 @@ export function Review({ rect, notes, pending, choices, toolbar, setToolbar, cho
 			<div data-annotation-review="">
 				<header>
 					<strong>{label}</strong>
-					<button type="button" onClick={close}>
+					<button type="button" onClick={() => close()}>
 						Close
 					</button>
 				</header>

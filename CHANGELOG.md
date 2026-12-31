@@ -1,5 +1,12 @@
 # Changelog
 
+## [Unreleased]
+
+- Follow links and expand or collapse details even when their text is highlighted.
+- Return keyboard focus to the annotation card or Review button when closing its dialog.
+- Keep the annotation editor visible when the phone keyboard opens. Dismiss the
+  keyboard or scroll the transcript without closing the editor.
+
 ## [1.2.2]
 
 - Copy the passage with Cmd/Ctrl+C even when a toolbar or editor button has

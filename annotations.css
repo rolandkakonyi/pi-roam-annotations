@@ -54,7 +54,10 @@
 	inset: auto;
 	margin: 0;
 	width: min(432px, 100vw - 16px);
+	box-sizing: border-box;
 	max-height: calc(100dvh - 16px);
+	overflow: auto;
+	overscroll-behavior: contain;
 	padding: 12px;
 	background: var(--semantic-color-background-canvas);
 	color: var(--semantic-color-text-primary);
