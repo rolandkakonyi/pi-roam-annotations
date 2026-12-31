@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.2.2]
 
 - Copy the passage with Cmd/Ctrl+C even when a toolbar or editor button has
   focus and the original selection has cleared.

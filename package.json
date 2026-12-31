@@ -4,7 +4,7 @@
 		"access": "public",
 		"registry": "https://registry.npmjs.org/"
 	},
-	"version": "1.2.1",
+	"version": "1.2.2",
 	"description": "Comment on passages in Pi Roam replies and send them together in one message.",
 	"keywords": ["pi-roam", "pi-roam-plugin", "annotations", "comments"],
 	"license": "MIT",
