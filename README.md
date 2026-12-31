@@ -74,7 +74,9 @@ abandons the unfinished edit without changing the saved version.
 - **Cmd/Ctrl+Enter** saves the comment to the draft.
 - **Enter** adds a line in the comment editor.
 - **Escape** cancels the edit without changing the saved comment.
-- **Cmd/Ctrl+C** copies the selected passage before you start typing a new comment.
+- **Cmd+C** on macOS or **Ctrl+C** on Windows and Linux copies the passage
+  from the editor or toolbar before you start a new comment. The popup stays
+  open. If you select text in the popup, only that text is copied.
 
 To quote a whole reply without annotating it, use Pi Roam's **Quote** button.
 

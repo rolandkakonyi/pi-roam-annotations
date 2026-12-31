@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Copy the passage with Cmd/Ctrl+C even when a toolbar or editor button has
+  focus and the original selection has cleared.
+
 ## [1.2.1]
 
 - Dragging over a highlight starts a new annotation without disturbing an

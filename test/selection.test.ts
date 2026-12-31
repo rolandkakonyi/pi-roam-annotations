@@ -98,14 +98,6 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 	await drag(`${paragraphs}:last-of-type`);
 	await browser.settled(field);
 	assert.equal(await browser.text(`${editor} blockquote`), "selected words");
-	assert.equal(
-		await browser.evaluate(`(() => {
-		const clipboardData = new DataTransfer();
-		document.activeElement.dispatchEvent(new ClipboardEvent("copy", {clipboardData, bubbles: true, cancelable: true}));
-		return clipboardData.getData("text/plain");
-	})()`),
-		"selected words",
-	);
 	await browser.type(field, "Please explain this bit.");
 	assert.deepEqual(await selectedText(), ["selected words"]);
 	await browser.click(save);
@@ -203,6 +195,66 @@ const review = "[data-annotation-review-button]";
 const rows = "[data-annotation-row]";
 const toolbar = "[data-annotation-toolbar]";
 const action = (n: number) => `${toolbar} button:nth-child(${n})`;
+
+it("copies the passage from editor controls without overriding native selections or edits", async (t) => {
+	const { browser, editor, field, paragraphs, select, save, edit } = await chat(t);
+	// Observe both the supplied text and whether the browser can still copy natively.
+	const copy = () =>
+		browser.evaluate(`(() => {
+			const clipboardData = new DataTransfer();
+			const event = new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true });
+			document.activeElement.dispatchEvent(event);
+			return [event.defaultPrevented, clipboardData.getData("text/plain")];
+		})()`);
+	const native = [false, ""];
+	const passage = [true, "First passage."];
+	await select(paragraphs);
+	await browser.settled(field);
+	assert.deepEqual(await copy(), passage);
+	await browser.evaluate('document.querySelector("[data-annotation-cancel]").focus()');
+	assert.deepEqual(await copy(), passage);
+
+	await browser.type(field, "My comment");
+	assert.deepEqual(await copy(), native);
+	await browser.click(save);
+	await browser.click(edit);
+	await browser.settled(field);
+	await browser.evaluate(`document.querySelector("${field}").select()`);
+	await browser.call("Input.insertText", { text: "" });
+	await browser.wait(`document.querySelector("${field}").value === ""`);
+	assert.deepEqual(await copy(), native);
+	await browser.escape();
+
+	await browser.click(review);
+	await browser.click("[data-annotation-review] input");
+	await browser.escape();
+	await select(`${paragraphs}:last-of-type`);
+	await browser.settled(toolbar);
+	assert.equal(await browser.evaluate("getSelection().toString()"), "selected words");
+	assert.deepEqual(await copy(), native);
+	await browser.evaluate("getSelection().removeAllRanges()");
+	assert.deepEqual(await copy(), [true, "selected words"]);
+
+	// The Copy button's recovery instructions must work even when the entire quote is selected.
+	await browser.evaluate(
+		'Object.defineProperty(navigator.clipboard, "writeText", { value: async () => { throw Error("blocked") } })',
+	);
+	await browser.click(action(2));
+	await browser.settled(`${editor} [role=alert]`);
+	const quote = `${editor} blockquote`;
+	await browser.evaluate(`document.querySelector("${quote}").focus()`);
+	await select(quote);
+	for (const modifier of ["metaKey", "ctrlKey"]) {
+		const allowed = await browser.evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "c", code: "KeyC", ${modifier}: true, bubbles: true, cancelable: true
+		}))`);
+		assert.equal(allowed, true);
+	}
+	assert.deepEqual(await copy(), native);
+	await browser.evaluate("getSelection().modify('extend', 'backward', 'word')");
+	assert.equal(await browser.evaluate("getSelection().toString().trim()"), "selected");
+	assert.deepEqual(await copy(), native);
+});
 
 it("keeps a drag ending on a highlight separate from its unfinished edit", async (t) => {
 	const { browser, paragraphs, field, save, edit, select, editor, drag } = await chat(t);

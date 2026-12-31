@@ -126,7 +126,14 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 			cancel={cancel}
 			focus={discard ? "[data-annotation-cancel]" : typing ? "textarea" : "button"}
 		>
-			<div data-annotation-editor="">
+			<div
+				data-annotation-editor=""
+				onCopy={(event) => {
+					if (!canUseActions || text || event.defaultPrevented || !document.getSelection()?.isCollapsed) return;
+					event.clipboardData.setData("text/plain", passage);
+					event.preventDefault();
+				}}
+			>
 				{canUseActions && (
 					<div data-annotation-toolbar="" role="group" aria-label="Passage actions">
 						<button
@@ -182,11 +189,6 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 										event.preventDefault();
 										if (comment) finish(comment);
 									}
-								}}
-								onCopy={(event) => {
-									if (saved || text) return;
-									event.clipboardData.setData("text/plain", passage);
-									event.preventDefault();
 								}}
 								value={text}
 								onValueChange={update}
