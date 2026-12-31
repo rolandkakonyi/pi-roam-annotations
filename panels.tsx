@@ -84,8 +84,6 @@ function Popup({ rect, label, close, cancel = close, focus, children }: PopupPro
 			popover="manual"
 			role="dialog"
 			aria-label={label}
-			// Don't let the composer's focus guard keep the keyboard up when tapping the quote.
-			onMouseDown={(event) => event.stopPropagation()}
 			onKeyDown={(event) => {
 				event.stopPropagation();
 				if (event.nativeEvent.isComposing) return;
@@ -209,7 +207,10 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 							target.note && <strong>{saved ? "Edit annotation" : "Resume annotation"}</strong>
 						)}
 						{target.missing && <p role="status">Original passage unavailable. Showing the saved quote.</p>}
-						<blockquote tabIndex={0}>{discard ? text || saved?.comment || passage : passage}</blockquote>
+						{/* Bypass the composer's focus guard only when tapping the quote to dismiss the keyboard. */}
+						<blockquote tabIndex={0} onMouseDown={(event) => event.stopPropagation()}>
+							{discard ? text || saved?.comment || passage : passage}
+						</blockquote>
 					</>
 				)}
 				{typing && (

@@ -81,7 +81,23 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 		await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", x: end, buttons: 1 });
 		await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseReleased", x: end });
 	}
-	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag };
+	async function tap(x: number, y: number) {
+		await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+		await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	}
+	async function clickPadding() {
+		const popup = await browser.box("[data-annotation-popup]");
+		for (const type of ["mousePressed", "mouseReleased"]) {
+			await browser.call("Input.dispatchMouseEvent", {
+				type,
+				x: popup.x + 6,
+				y: popup.y + 16,
+				button: "left",
+				clickCount: 1,
+			});
+		}
+	}
+	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag, tap, clickPadding };
 }
 
 it("keeps editable passage annotations in the draft until one send", async (t) => {
@@ -199,7 +215,7 @@ const toolbar = "[data-annotation-toolbar]";
 const action = (n: number) => `${toolbar} button:nth-child(${n})`;
 
 it("copies the passage from editor controls without overriding native selections or edits", async (t) => {
-	const { browser, editor, field, paragraphs, select, save, edit } = await chat(t);
+	const { browser, editor, field, paragraphs, select, save, edit, clickPadding } = await chat(t);
 	// Observe both the supplied text and whether the browser can still copy natively.
 	const copy = () =>
 		browser.evaluate(`(() => {
@@ -214,6 +230,8 @@ it("copies the passage from editor controls without overriding native selections
 	await browser.settled(field);
 	assert.deepEqual(await copy(), passage);
 	await browser.evaluate('document.querySelector("[data-annotation-cancel]").focus()');
+	assert.deepEqual(await copy(), passage);
+	await clickPadding();
 	assert.deepEqual(await copy(), passage);
 
 	await browser.type(field, "My comment");
@@ -352,7 +370,7 @@ it("restores a highlight across collapsed details without quoting hidden text", 
 });
 
 it("keeps Escape available after tabbing past the last editor action", async (t) => {
-	const { browser, paragraphs, field, save, select, editor, edit } = await chat(t, [
+	const { browser, paragraphs, field, save, select, editor, edit, clickPadding } = await chat(t, [
 		"One\nTwo\nThree\nFour\nFive\nSix\nSeven",
 	]);
 	await select(paragraphs);
@@ -392,18 +410,17 @@ it("keeps Escape available after tabbing past the last editor action", async (t)
 		),
 		true,
 	);
+	// Clicking the dialog padding must not strand keyboard focus on the document.
+	await clickPadding();
 	await browser.escape();
+	assert.equal(await browser.text(editor), "");
 	assert.equal(await browser.evaluate(`document.activeElement.matches("${edit}")`), true);
 });
 
 it("keeps the phone editor visible through keyboard dismissal and transcript swipes", async (t) => {
 	const text = "A long sentence to read. ".repeat(6).trim();
 	const reply = Array.from({ length: 12 }, (_, i) => `Paragraph ${i}. ${text}`).join("\n\n");
-	const { browser, select, paragraphs, editor, field, save, edit } = await chat(t, [reply], PHONE);
-	async function tap(x: number, y: number) {
-		await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
-		await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-	}
+	const { browser, select, paragraphs, editor, field, save, edit, tap } = await chat(t, [reply], PHONE);
 	await select(`${paragraphs}:last-of-type`);
 	await browser.settled(field);
 	assert.equal(await browser.evaluate(`document.activeElement.matches("${field}")`), true);
