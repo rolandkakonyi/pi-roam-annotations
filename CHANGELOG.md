@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [1.3.0]
+
 - Open **Review annotations** from the command menu or select another passage
   and choose **Review**. The button below the message box is gone.
 - Set **Show toolbar before opening the editor** in **Your settings → Preferences
