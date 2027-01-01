@@ -4,7 +4,7 @@ import { ChatBubbleIcon, plugin, useMe, usePageSlot } from "@earendil-works/pi-r
 import { composerPart, type ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { type Annotation, annotations, changeNote, preview, sameNotes, quoted } from "./annotations.ts";
+import { type Annotation, annotations, changeNote, type Passage, preview, sameNotes, quoted } from "./annotations.ts";
 import { Editor, Review } from "./panels.tsx";
 import { highlight, highlightSelection, jumpToPassage, type Target, watchSelection } from "./passages.ts";
 import "./annotations.css";
@@ -42,7 +42,10 @@ function AnnotationsButton({ where }: ComposerButtonProps) {
 	return <Annotations key={draft} draft={draft} />;
 }
 
-type Panel = { kind: "edit"; target: Target; id: string } | { kind: "review"; rect: DOMRect; choices?: Target[] };
+type Panel = { trigger?: HTMLElement } & (
+	| { kind: "edit"; target: Target; id: string }
+	| { kind: "review"; rect: DOMRect; choices?: Target[] }
+);
 
 function Annotations({ draft }: { draft: string }) {
 	const actions = Composer.useActions();
@@ -55,15 +58,16 @@ function Annotations({ draft }: { draft: string }) {
 		[],
 	);
 	const [panel, setPanel] = useState<Panel>();
-	function edit(target: Target, id = target.note?.id ?? crypto.randomUUID()) {
-		setPanel({ kind: "edit", target, id });
+	function edit(target: Target, id = target.note?.id ?? crypto.randomUUID(), trigger?: HTMLElement) {
+		setPanel({ kind: "edit", target, id, trigger });
 	}
 	const onSelection = useEffectEvent((target: Target) => {
 		const { row, start, end, quote } = target.passage;
-		const previous = pending.find(
-			(p) =>
-				p.row === row && p.start === start && p.end === end && p.quote === quote && !notes.some((n) => n.id === p.id),
-		);
+		const matches = (p: Passage) => p.row === row && p.start === start && p.end === end && p.quote === quote;
+		// On touch, pointerup can still report the toolbar's selection before the
+		// outside tap clears it. Remounting the editor would lose that tap.
+		if (panel?.kind === "edit" && !panel.target.note && matches(panel.target.passage)) return;
+		const previous = pending.find((p) => matches(p) && !notes.some((n) => n.id === p.id));
 		edit(target, previous?.id);
 	});
 	const onHighlight = useEffectEvent((matches: Target[]) => {
@@ -80,9 +84,14 @@ function Annotations({ draft }: { draft: string }) {
 	const target = active?.target;
 	useLayoutEffect(() => (scope ? highlightSelection(scope, target) : undefined), [scope, target]);
 
-	function open(note: Annotation, rect: DOMRect, discard = false) {
+	function open(note: Annotation, rect: DOMRect, discard = false, trigger = panel?.trigger) {
 		if (!scope) return;
-		edit(discard ? { note, passage: note, rect, discard } : jumpToPassage(scope, note, rect));
+		const target = discard ? { note, passage: note, rect, discard } : jumpToPassage(scope, note, rect);
+		edit(target, note.id, trigger);
+	}
+	function close(reason?: "outside") {
+		setPanel(undefined);
+		if (reason !== "outside") panel?.trigger?.focus({ preventScroll: true });
 	}
 	const saved = notes.find((n) => n.id === active?.id);
 	const work = pending.find((n) => n.id === active?.id);
@@ -105,7 +114,7 @@ function Annotations({ draft }: { draft: string }) {
 			changeNote(actions, active.target.passage, saved?.id, comment);
 		}
 		setPending((before) => before.filter((p) => p.id !== active.id));
-		setPanel(undefined);
+		close();
 	}
 	function quote() {
 		if (!target) return;
@@ -124,7 +133,9 @@ function Annotations({ draft }: { draft: string }) {
 				title={label}
 				data-annotation-review-button=""
 				aria-expanded={panel?.kind === "review"}
-				onClick={(e) => setPanel({ kind: "review", rect: e.currentTarget.getBoundingClientRect() })}
+				onClick={(e) =>
+						setPanel({ kind: "review", rect: e.currentTarget.getBoundingClientRect(), trigger: e.currentTarget })
+					}
 			>
 				<ChatBubbleIcon />
 				{count > 0 && count}
@@ -141,7 +152,7 @@ function Annotations({ draft }: { draft: string }) {
 					setToolbar={setToolbar}
 					open={open}
 					choose={edit}
-					close={() => setPanel(undefined)}
+					close={close}
 				/>
 			)}
 			{active && (
@@ -153,7 +164,7 @@ function Annotations({ draft }: { draft: string }) {
 					toolbar={toolbar}
 					update={update}
 					finish={finish}
-					close={() => setPanel(undefined)}
+					close={close}
 					quote={quote}
 				/>
 			)}
@@ -170,15 +181,15 @@ function Pill({
 }: {
 	scope: HTMLElement;
 	note: Annotation;
-	open: (note: Annotation, rect: DOMRect, discard: boolean) => void;
+	open: (note: Annotation, rect: DOMRect, discard: boolean, trigger: HTMLElement) => void;
 }) {
 	const [host, setHost] = useState<HTMLElement | null>(null);
 	useLayoutEffect(() => {
 		setHost(scope.querySelector(`[data-message] [data-chip-id="${CSS.escape(note.id)}"]`));
 	}, [scope, note.id]);
 	if (!host) return null;
-	function show(discard: boolean) {
-		open(note, host!.getBoundingClientRect(), discard);
+	function show(trigger: HTMLElement, discard: boolean) {
+		open(note, host!.getBoundingClientRect(), discard, trigger);
 	}
 	return createPortal(
 		<Chip.Root
@@ -195,13 +206,13 @@ function Pill({
 				title={note.comment}
 				aria-label={`Edit annotation: ${note.comment}`}
 				aria-description={note.quote}
-				onClick={() => show(false)}
+				onClick={(e) => show(e.currentTarget, false)}
 			>
 				<ChatBubbleIcon />
 				<span data-annotation-comment="">{preview(note.comment)}</span>
 				<Chip.Label render={<q />}>{note.quote}</Chip.Label>
 			</button>
-			<Chip.Remove aria-label="Discard annotation" onClick={() => show(true)} />
+			<Chip.Remove aria-label="Discard annotation" onClick={(e) => show(e.currentTarget, true)} />
 		</Chip.Root>,
 		host,
 	);

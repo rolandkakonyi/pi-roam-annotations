@@ -173,6 +173,7 @@ export function highlight(scope: HTMLElement, notes: Annotation[], open: (target
 	function click(event: MouseEvent) {
 		const body = event.target instanceof Element && event.target.closest(answer);
 		if (!body || !document.getSelection()?.isCollapsed) return;
+		if (event.target instanceof Element && event.target.closest("a[href], summary, button")) return;
 		const hits: Target[] = [];
 		for (const note of notes) {
 			const ranges = byNote.get(note);

@@ -9,12 +9,13 @@ import {
 	DESKTOP,
 	openPage,
 	owner,
+	PHONE,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
 
-async function chat(t: TestContext, script = ["First passage.\n\nselected words"]) {
+async function chat(t: TestContext, script = ["First passage.\n\nselected words"], viewport = DESKTOP) {
 	// The test server rejects plugin roots containing its own built-ins under node_modules.
 	const plugin = await mkdtemp(join(tmpdir(), "add-to-chat-"));
 	t.after(() => rm(plugin, { recursive: true, force: true }));
@@ -28,7 +29,7 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 		"passages.ts",
 	])
 		await cp(file, join(plugin, file));
-	const page = await openPage({ plugins: [plugin, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP }, context);
+	const page = await openPage({ plugins: [plugin, TEST_MODEL_PROVIDER], as: owner, viewport }, context);
 	t.after(() => page.close(context));
 	const store = await thingsStore(page.server.host, context);
 	const provider = await testModelProvider(
@@ -53,7 +54,8 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 	await page.open(`/w/${store.pi}/${session}?view=pi.transcript.session`);
 	const { browser } = page;
 	await browser.type("[data-message]", "Answer");
-	await browser.enter();
+	if (viewport.phone) await browser.click("[data-composer-send]");
+	else await browser.enter();
 	await browser.wait('document.querySelector("[data-transcript-quote]")');
 
 	const editor = "[data-annotation-editor]";
@@ -79,7 +81,23 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 		await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseMoved", x: end, buttons: 1 });
 		await browser.call("Input.dispatchMouseEvent", { ...at, type: "mouseReleased", x: end });
 	}
-	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag };
+	async function tap(x: number, y: number) {
+		await browser.call("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+		await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+	}
+	async function clickPadding() {
+		const popup = await browser.box("[data-annotation-popup]");
+		for (const type of ["mousePressed", "mouseReleased"]) {
+			await browser.call("Input.dispatchMouseEvent", {
+				type,
+				x: popup.x + 6,
+				y: popup.y + 16,
+				button: "left",
+				clickCount: 1,
+			});
+		}
+	}
+	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag, tap, clickPadding };
 }
 
 it("keeps editable passage annotations in the draft until one send", async (t) => {
@@ -197,7 +215,7 @@ const toolbar = "[data-annotation-toolbar]";
 const action = (n: number) => `${toolbar} button:nth-child(${n})`;
 
 it("copies the passage from editor controls without overriding native selections or edits", async (t) => {
-	const { browser, editor, field, paragraphs, select, save, edit } = await chat(t);
+	const { browser, editor, field, paragraphs, select, save, edit, clickPadding } = await chat(t);
 	// Observe both the supplied text and whether the browser can still copy natively.
 	const copy = () =>
 		browser.evaluate(`(() => {
@@ -212,6 +230,8 @@ it("copies the passage from editor controls without overriding native selections
 	await browser.settled(field);
 	assert.deepEqual(await copy(), passage);
 	await browser.evaluate('document.querySelector("[data-annotation-cancel]").focus()');
+	assert.deepEqual(await copy(), passage);
+	await clickPadding();
 	assert.deepEqual(await copy(), passage);
 
 	await browser.type(field, "My comment");
@@ -302,6 +322,32 @@ it("hits only the text of a multi-paragraph highlight", async (t) => {
 	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "Whole reply");
 });
 
+it("keeps highlighted links and disclosure summaries interactive", async (t) => {
+	const { browser, select, field, save, edit, editor } = await chat(t, [
+		"See [the plan](https://example.org/).\n\n<details>\n<summary><strong>More info</strong></summary>\n\nDetails here\n\n</details>",
+	]);
+	const body = "[data-transcript-answer] [data-transcript-markdown]";
+	await select(body);
+	await browser.type(field, "Check these");
+	await browser.click(save);
+	await browser.settled(edit);
+	assert.equal(
+		await browser.evaluate('Array.from(CSS.highlights.get("rolandk-annotations"), String).join("")'),
+		"See the plan.More info",
+	);
+	// Observe the link's own click without navigating out of the test.
+	await browser.evaluate(`document.querySelector("${body} a").addEventListener("click", e => {
+		e.preventDefault();
+		e.stopPropagation();
+		e.currentTarget.dataset.followed = "yes";
+	})`);
+	await browser.click(`${body} a`);
+	assert.equal(await browser.evaluate(`document.querySelector("${body} a").dataset.followed`), "yes");
+	await browser.click(`${body} summary strong`);
+	assert.equal(await browser.evaluate(`document.querySelector("${body} details").open`), true);
+	assert.equal(await browser.text(editor), "");
+});
+
 it("restores a highlight across collapsed details without quoting hidden text", async (t) => {
 	const { browser, select, field, save, edit, editor, selectedText } = await chat(t, [
 		"Intro.\n\n<details>\n<summary>More info</summary>\n\nHidden text\n\n</details>\n\nEnd.",
@@ -324,7 +370,7 @@ it("restores a highlight across collapsed details without quoting hidden text", 
 });
 
 it("keeps Escape available after tabbing past the last editor action", async (t) => {
-	const { browser, paragraphs, field, save, select, editor, edit } = await chat(t, [
+	const { browser, paragraphs, field, save, select, editor, edit, clickPadding } = await chat(t, [
 		"One\nTwo\nThree\nFour\nFive\nSix\nSeven",
 	]);
 	await select(paragraphs);
@@ -350,6 +396,7 @@ it("keeps Escape available after tabbing past the last editor action", async (t)
 	await browser.click(review);
 	assert.equal(await browser.text(rows), "");
 	await browser.escape();
+	assert.equal(await browser.evaluate(`document.activeElement.matches("${review}")`), true);
 
 	await select(paragraphs);
 	await browser.type(field, "Keep this");
@@ -363,6 +410,70 @@ it("keeps Escape available after tabbing past the last editor action", async (t)
 		),
 		true,
 	);
+	// Clicking the dialog padding must not strand keyboard focus on the document.
+	await clickPadding();
+	await browser.escape();
+	assert.equal(await browser.text(editor), "");
+	assert.equal(await browser.evaluate(`document.activeElement.matches("${edit}")`), true);
+});
+
+it("dismisses the phone toolbar with one tap on another paragraph", async (t) => {
+	const { browser, select, paragraphs, field, tap } = await chat(t, ["First passage.\n\nNext passage."], PHONE);
+	await browser.click(review);
+	await browser.click("[data-annotation-review] input");
+	await browser.escape();
+	await select(paragraphs);
+	await browser.settled(toolbar);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}") === null`), true);
+	const { x, y, height } = await browser.box(`${paragraphs}:last-of-type`);
+	await tap(x + 12, y + height / 2);
+	await browser.wait("getSelection().isCollapsed");
+	assert.equal(await browser.text(toolbar), "");
+});
+
+it("keeps the phone editor visible through keyboard dismissal and transcript swipes", async (t) => {
+	const text = "A long sentence to read. ".repeat(6).trim();
+	const reply = Array.from({ length: 12 }, (_, i) => `Paragraph ${i}. ${text}`).join("\n\n");
+	const { browser, select, paragraphs, editor, field, save, edit, tap } = await chat(t, [reply], PHONE);
+	await select(`${paragraphs}:last-of-type`);
+	await browser.settled(field);
+	assert.equal(await browser.evaluate(`document.activeElement.matches("${field}")`), true);
+	await browser.call("Input.insertText", { text: "On the phone" });
+
+	// Headless Chrome has no software keyboard. Shrink the viewport, then dismiss it.
+	await browser.size({ ...PHONE, height: 220 });
+	await browser.settled(field);
+	const box = await browser.box(field);
+	assert.ok(box.y >= 0 && box.y + box.height <= 220, "comment remains above the keyboard");
+	// With no transcript exposed, tapping the quote must still let the keyboard go.
+	const quote = await browser.box(`${editor} blockquote`);
+	await tap(quote.x + 30, quote.y + quote.height / 2);
+	await browser.wait(`document.activeElement.matches("${editor} blockquote")`);
+	await browser.size(PHONE);
+	await browser.settled(save);
+	await browser.click(field);
+	assert.equal(await browser.evaluate(`document.activeElement.matches("${field}")`), true);
+	await browser.size({ ...PHONE, height: 480 });
+	await browser.settled(save);
+
+	// Tap the transcript to put the keyboard away without closing the editor.
+	await tap(125, 120);
+	await browser.wait(`!document.activeElement.matches("${field}")`);
+	await browser.size(PHONE);
+	await browser.settled(field);
+	assert.equal(await browser.evaluate(`document.activeElement.matches("${field}")`), false);
+	const scroll = 'document.querySelector("[data-transcript-scroller]").scrollTop';
+	const start = await browser.evaluate(scroll);
+	await browser.swipe(125, 110, 125, 210);
+	await browser.wait(`${scroll} < ${start}`);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}")?.value`), "On the phone");
+	await browser.click(save);
+	await browser.settled(edit);
+	assert.equal(await browser.text(`${edit} [data-annotation-comment]`), "On the phone");
+	await browser.click("[data-composer-send]");
+	await browser.wait('document.querySelector("[data-transcript-quoted]")');
+	assert.equal(await browser.text("[data-transcript-quoted]"), `Paragraph 11. ${text}`);
+	assert.match(await browser.text("[data-transcript-user]:has([data-transcript-quoted])"), /On the phone/);
 });
 
 it("keeps unfinished edits out of sends and resumes them from review", async (t) => {
