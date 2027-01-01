@@ -6,6 +6,7 @@ import { it, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	type Browser,
 	DESKTOP,
 	openPage,
 	owner,
@@ -22,6 +23,7 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 	for (const file of [
 		"plugin.json",
 		"plugin.ts",
+		"server.ts",
 		"web.tsx",
 		"panels.tsx",
 		"annotations.css",
@@ -41,22 +43,25 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 		},
 		context,
 	);
-	const session = await store.makeWorkspace(
-		{
-			kind: SessionWorkspace.name,
-			workspace: store.pi,
-			name: "Selection",
-			input: { model: { provider, model: "faux-1", thinking: "off" }, location: null },
-			by: { kind: "person", person: page.as.person },
-		},
-		context,
-	);
-	await page.open(`/w/${store.pi}/${session}?view=pi.transcript.session`);
 	const { browser } = page;
-	await browser.type("[data-message]", "Answer");
-	if (viewport.phone) await browser.click("[data-composer-send]");
-	else await browser.enter();
-	await browser.wait('document.querySelector("[data-transcript-quote]")');
+	async function newSession() {
+		const session = await store.makeWorkspace(
+			{
+				kind: SessionWorkspace.name,
+				workspace: store.pi,
+				name: "Selection",
+				input: { model: { provider, model: "faux-1", thinking: "off" }, location: null },
+				by: { kind: "person", person: page.as.person },
+			},
+			context,
+		);
+		await page.open(`/w/${store.pi}/${session}?view=pi.transcript.session`);
+		await browser.type("[data-message]", "Answer");
+		if (viewport.phone) await browser.click("[data-composer-send]");
+		else await browser.enter();
+		await browser.wait('document.querySelector("[data-transcript-quote]")');
+	}
+	await newSession();
 
 	const editor = "[data-annotation-editor]";
 	const pill = "[data-annotation-pill]";
@@ -97,7 +102,7 @@ async function chat(t: TestContext, script = ["First passage.\n\nselected words"
 			});
 		}
 	}
-	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag, tap, clickPadding };
+	return { browser, editor, pill, edit, field, save, paragraphs, selectedText, select, drag, tap, clickPadding, newSession };
 }
 
 it("keeps editable passage annotations in the draft until one send", async (t) => {
@@ -209,10 +214,55 @@ it("keeps editable passage annotations in the draft until one send", async (t) =
 	);
 });
 
-const review = "[data-annotation-review-button]";
+async function review(browser: Browser) {
+	// Clicking the centre of the field can open a card instead.
+	await browser.settled("[data-message]");
+	await browser.evaluate('document.querySelector("[data-message]").focus()');
+	for (const type of ["keyDown", "keyUp"]) {
+		await browser.call("Input.dispatchKeyEvent", {
+			type,
+			key: "k",
+			code: "KeyK",
+			windowsVirtualKeyCode: 75,
+			modifiers: process.platform === "darwin" ? 4 : 2,
+		});
+	}
+	await browser.type("[data-command-menu] input", "Review annotations");
+	await browser.click('[data-command-row="Review annotations"]');
+	await browser.settled("[data-annotation-review]");
+}
+
+async function toggleToolbar(browser: Browser, enabled: boolean) {
+	await browser.click("[data-account]");
+	await browser.click('[data-me-section="preferences"]');
+	const toggle = '[data-preference-group="Pi Roam Annotations"] [role=switch]';
+	await browser.click(toggle);
+	await browser.wait(`document.querySelector('${toggle}').getAttribute("aria-checked") === "${enabled}"`);
+	await browser.escape();
+	await browser.wait('!document.querySelector("[data-preferences]")');
+}
+
 const rows = "[data-annotation-row]";
 const toolbar = "[data-annotation-toolbar]";
 const action = (n: number) => `${toolbar} button:nth-child(${n})`;
+
+it("applies the toolbar preference across sessions without a composer button", async (t) => {
+	const { browser, paragraphs, field, select, newSession } = await chat(t, ["First reply", "Next reply"]);
+	await select(paragraphs);
+	await browser.settled(field);
+	await browser.escape();
+	assert.equal(await browser.evaluate('document.querySelector("[data-annotation-review-button]") === null'), true);
+	assert.equal(await browser.evaluate('document.querySelector("[data-composer-below]")?.offsetHeight ?? 0'), 0);
+	await toggleToolbar(browser, true);
+	await newSession();
+	await select(paragraphs);
+	await browser.settled(toolbar);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}") === null`), true);
+	await browser.escape();
+	await toggleToolbar(browser, false);
+	await select(paragraphs);
+	await browser.settled(field);
+});
 
 it("copies the passage from editor controls without overriding native selections or edits", async (t) => {
 	const { browser, editor, field, paragraphs, select, save, edit, clickPadding } = await chat(t);
@@ -245,9 +295,7 @@ it("copies the passage from editor controls without overriding native selections
 	assert.deepEqual(await copy(), native);
 	await browser.escape();
 
-	await browser.click(review);
-	await browser.click("[data-annotation-review] input");
-	await browser.escape();
+	await toggleToolbar(browser, true);
 	await select(`${paragraphs}:last-of-type`);
 	await browser.settled(toolbar);
 	assert.equal(await browser.evaluate("getSelection().toString()"), "selected words");
@@ -293,7 +341,7 @@ it("keeps a drag ending on a highlight separate from its unfinished edit", async
 	const excerpt = await browser.text(`${editor} blockquote`);
 	assert.ok(excerpt.length > 0 && excerpt.length < "First passage.".length && "First passage.".startsWith(excerpt));
 	await browser.escape();
-	await browser.click(review);
+	await review(browser);
 	assert.match(await browser.text(rows), /Unfinished revision/);
 });
 
@@ -393,10 +441,10 @@ it("keeps Escape available after tabbing past the last editor action", async (t)
 	assert.equal(await browser.evaluate(`document.activeElement === document.querySelector("${save}")`), true);
 	await browser.escape();
 	await browser.wait(`!document.querySelector("${editor}")`);
-	await browser.click(review);
+	await review(browser);
 	assert.equal(await browser.text(rows), "");
 	await browser.escape();
-	assert.equal(await browser.evaluate(`document.activeElement.matches("${review}")`), true);
+	assert.equal(await browser.evaluate('document.activeElement.matches("[data-message]")'), true);
 
 	await select(paragraphs);
 	await browser.type(field, "Keep this");
@@ -419,9 +467,7 @@ it("keeps Escape available after tabbing past the last editor action", async (t)
 
 it("dismisses the phone toolbar with one tap on another paragraph", async (t) => {
 	const { browser, select, paragraphs, field, tap } = await chat(t, ["First passage.\n\nNext passage."], PHONE);
-	await browser.click(review);
-	await browser.click("[data-annotation-review] input");
-	await browser.escape();
+	await toggleToolbar(browser, true);
 	await select(paragraphs);
 	await browser.settled(toolbar);
 	assert.equal(await browser.evaluate(`document.querySelector("${field}") === null`), true);
@@ -429,6 +475,23 @@ it("dismisses the phone toolbar with one tap on another paragraph", async (t) =>
 	await tap(x + 12, y + height / 2);
 	await browser.wait("getSelection().isCollapsed");
 	assert.equal(await browser.text(toolbar), "");
+});
+
+it("resumes unfinished comments from a phone selection without a keyboard", async (t) => {
+	const { browser, select, paragraphs, field, tap } = await chat(t, undefined, PHONE);
+	await select(paragraphs);
+	await browser.type(field, "Resume this");
+	await browser.click("[data-message]");
+	await browser.reload();
+	await browser.settled(paragraphs);
+	await select(`${paragraphs}:last-of-type`);
+	const button = `${toolbar} button[aria-label="Review annotations"]`;
+	await browser.settled(button);
+	const { x, y, width, height } = await browser.box(button);
+	await tap(x + width / 2, y + height / 2);
+	await browser.click(`${rows} button`);
+	await browser.settled(field);
+	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "Resume this");
 });
 
 it("keeps the phone editor visible through keyboard dismissal and transcript swipes", async (t) => {
@@ -484,7 +547,7 @@ it("keeps unfinished edits out of sends and resumes them from review", async (t)
 	await browser.wait('!document.querySelector("[data-annotation-popup]")');
 	assert.equal(await browser.text(pill), "");
 	await browser.reload();
-	await browser.click(review);
+	await review(browser);
 	assert.match(await browser.text(rows), /Keep this unfinished/);
 	await browser.click(`${rows} button`);
 	await browser.settled(field);
@@ -496,7 +559,7 @@ it("keeps unfinished edits out of sends and resumes them from review", async (t)
 	await browser.evaluate(`document.querySelector("${field}").select()`);
 	await browser.call("Input.insertText", { text: "Unsent revision" });
 	await browser.click("[data-message]");
-	await browser.click(review);
+	await review(browser);
 	const contents = await browser.text(rows);
 	assert.match(contents, /Keep this unfinished/);
 	assert.match(contents, /Unsent revision/);
@@ -508,12 +571,12 @@ it("keeps unfinished edits out of sends and resumes them from review", async (t)
 	);
 	assert.match(String(sent), /Keep this unfinished/);
 	assert.doesNotMatch(String(sent), /Unsent revision/);
-	await browser.click(review);
+	await review(browser);
 	await browser.click(`${rows} button`);
 	await browser.settled(field);
 	assert.equal(await value(), "Unsent revision");
 	await browser.escape();
-	await browser.click(review);
+	await review(browser);
 	assert.equal(await browser.text(rows), "");
 });
 
@@ -533,9 +596,7 @@ it("starts quotes on a fresh line without adding leading or duplicate breaks", a
 
 it("offers draft-only shortcuts and lets the reader choose overlapping notes", async (t) => {
 	const { browser, field, paragraphs, select, pill } = await chat(t);
-	await browser.click(review);
-	await browser.click("[data-annotation-review] input");
-	await browser.escape();
+	await toggleToolbar(browser, true);
 	await browser.reload();
 	await browser.settled(paragraphs);
 	await select(paragraphs);
@@ -581,7 +642,7 @@ it("offers draft-only shortcuts and lets the reader choose overlapping notes", a
 	await browser.settled(field);
 	assert.equal(await browser.evaluate(`document.querySelector("${field}").value`), "Why?");
 	await browser.escape();
-	await browser.click(review);
+	await review(browser);
 	await browser.click(`${rows}:nth-child(2) button:last-child`);
 	await browser.click("[data-annotation-actions] button:last-child");
 	await browser.wait(`document.querySelectorAll("${pill}").length===2`);

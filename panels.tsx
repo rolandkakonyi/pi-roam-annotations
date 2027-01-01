@@ -92,7 +92,7 @@ function Popup({ rect, label, close, cancel = close, focus, children }: PopupPro
 					cancel();
 				} else if (event.key === "Tab") {
 					const controls = event.currentTarget.querySelectorAll<HTMLElement>(
-						"button:enabled, textarea:enabled, input:enabled, blockquote[tabindex]",
+						"button:enabled, textarea:enabled, blockquote[tabindex]",
 					);
 					const first = controls[0];
 					const last = controls[controls.length - 1];
@@ -118,11 +118,12 @@ type EditorProps = {
 	finish: (comment?: string | null) => void;
 	close: PopupProps["close"];
 	quote: () => void;
+	review?: () => void;
 };
 
 const explanation = "Explain this using a subagent. If subagents are unavailable, explain it yourself.";
 
-export function Editor({ target, saved, work, toolbar, update, finish, close, quote }: EditorProps) {
+export function Editor({ target, saved, work, toolbar, update, finish, close, quote, review }: EditorProps) {
 	const [discard, setDiscard] = useState(target.discard ?? false);
 	const [typing, setTyping] = useState(!toolbar || !!target.note || !!work);
 	const [copyFailed, setCopyFailed] = useState(false);
@@ -194,6 +195,11 @@ export function Editor({ target, saved, work, toolbar, update, finish, close, qu
 						<button type="button" disabled={!!text} onClick={() => finish("Agree")}>
 							Agree
 						</button>
+						{review && (
+							<button type="button" aria-label="Review annotations" onClick={review}>
+								Review
+							</button>
+						)}
 					</div>
 				)}
 				{copyFailed && <p role="alert">Clipboard blocked. Select the quote below and copy it manually.</p>}
@@ -261,14 +267,12 @@ type ReviewProps = {
 	notes: Annotation[];
 	pending: Annotation[];
 	choices?: Target[];
-	toolbar: boolean;
-	setToolbar: (value: boolean) => void;
 	choose: (target: Target) => void;
 	open: (note: Annotation, rect: DOMRect, discard?: boolean) => void;
 	close: PopupProps["close"];
 };
 
-export function Review({ rect, notes, pending, choices, toolbar, setToolbar, choose, open, close }: ReviewProps) {
+export function Review({ rect, notes, pending, choices, choose, open, close }: ReviewProps) {
 	const label = choices ? "Choose an annotation" : "Review annotations";
 	const rows = choices
 		? choices.map((c) => c.note!)
@@ -312,12 +316,6 @@ export function Review({ rect, notes, pending, choices, toolbar, setToolbar, cho
 						);
 					})}
 				</div>
-				{!choices && (
-					<label>
-						<input type="checkbox" checked={toolbar} onChange={(e) => setToolbar(e.target.checked)} />
-						Show toolbar before opening the editor
-					</label>
-				)}
 			</div>
 		</Popup>
 	);

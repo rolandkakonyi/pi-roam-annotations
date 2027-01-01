@@ -2,8 +2,15 @@
 
 ## [Unreleased]
 
+## [1.3.0]
+
+- Open **Review annotations** from the command menu or select another passage
+  and choose **Review**. The button below the message box is gone.
+- Set **Show toolbar before opening the editor** in **Your settings → Preferences
+  → Pi Roam Annotations** across sessions and devices. If you enabled it on
+  this device before, turn it on once in Preferences.
 - Follow links and expand or collapse details even when their text is highlighted.
-- Return keyboard focus to the annotation card or Review button when closing its dialog.
+- Return keyboard focus to the annotation card or command origin when closing a dialog.
 - Keep the annotation editor visible when the phone keyboard opens. Dismiss the
   keyboard or scroll the transcript without closing the editor.
 

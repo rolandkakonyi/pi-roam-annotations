@@ -1,16 +1,41 @@
 import { Chip, Composer } from "@earendil-works/elanor-react";
-import { arr, bool, defineFacet, int, obj, str } from "@earendil-works/pi-roam/v1";
-import { ChatBubbleIcon, plugin, useMe, usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { arr, defineFacet, int, obj, str, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	ChatBubbleIcon,
+	command,
+	ErrorLine,
+	plugin,
+	SwitchRow,
+	useAction,
+	useCommand,
+	useMe,
+	usePageSlot,
+} from "@earendil-works/pi-roam/v1/web";
+import { type PreferenceControlProps, preferenceView, usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { composerPart, type ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { type Annotation, annotations, changeNote, type Passage, preview, sameNotes, quoted } from "./annotations.ts";
 import { Editor, Review } from "./panels.tsx";
 import { highlight, highlightSelection, jumpToPassage, type Target, watchSelection } from "./passages.ts";
+import { addToChatPlugin, toolbarFirst } from "./plugin.ts";
 import "./annotations.css";
 
 const web = plugin("rolandk.quote");
-const toolbarFirst = web.pageSlot<boolean>("toolbar", { initial: false, stored: { version: 1, schema: bool() } });
+const messages = addToChatPlugin.messages({
+	en: {
+		group: "Pi Roam Annotations",
+		toolbar: "Show toolbar before opening the editor",
+		hint: "Show passage actions first. Choose Annotate to write a comment.",
+		review: "Review annotations",
+	},
+});
+const reviewAnnotations = {
+	id: web.id("review"),
+	title: messages.message("review"),
+	icon: ChatBubbleIcon,
+};
+
 // Only saved chips go into the message. Keep unfinished edits separately, even
 // when their original chip is sent before the edit is finished.
 const unfinished = web.pageSlot<Annotation[]>("unfinished", {
@@ -32,14 +57,55 @@ const unfinished = web.pageSlot<Annotation[]>("unfinished", {
 });
 
 export default defineFacet((_host, self) => {
-	composerPart(self, { slot: "footer", part: web.id("annotations"), component: AnnotationsButton });
+	self.contribute(Translations, messages.translations);
+	preferenceView(self, {
+		preference: toolbarFirst,
+		group: messages.message("group"),
+		title: messages.message("toolbar"),
+		description: messages.message("hint"),
+		component: ToolbarPreference,
+	});
+	command(self, reviewAnnotations);
+	composerPart(self, { slot: "below", part: web.id("annotations"), component: ComposerAnnotations });
 });
 
-function AnnotationsButton({ where }: ComposerButtonProps) {
+function ToolbarPreference(props: PreferenceControlProps) {
+	const [checked, set] = usePreference(toolbarFirst);
+	const action = useAction();
+	return (
+		<>
+			<SwitchRow
+				{...props}
+				checked={checked}
+				disabled={action.pending}
+				onChange={(value) => action.run((ctx) => set(value, ctx))}
+			/>
+			{action.error && (
+				<li>
+					<ErrorLine text={action.error} />
+				</li>
+			)}
+		</>
+	);
+}
+
+function ComposerAnnotations({ where }: ComposerButtonProps) {
 	const me = useMe();
+	const [scope, setScope] = useState<HTMLElement | null>(null);
 	if (me?.kind !== "person" || !where.session || !where.conversation) return null;
+	// Locate this composer's transcript once, then leave the below row empty so Pi hides it.
+	if (!scope) {
+		return (
+			<span
+				hidden
+				ref={(el) => {
+					if (el) setScope(el.closest("[data-attach-drop]"));
+				}}
+			/>
+		);
+	}
 	const draft = `${me.person}:${where.session}/${where.conversation}`;
-	return <Annotations key={draft} draft={draft} />;
+	return <Annotations key={draft} draft={draft} scope={scope} />;
 }
 
 type Panel = { trigger?: HTMLElement } & (
@@ -47,17 +113,19 @@ type Panel = { trigger?: HTMLElement } & (
 	| { kind: "review"; rect: DOMRect; choices?: Target[] }
 );
 
-function Annotations({ draft }: { draft: string }) {
+function Annotations({ draft, scope }: { draft: string; scope: HTMLElement }) {
 	const actions = Composer.useActions();
 	const notes = Composer.useValue(annotations, sameNotes);
 	const [pending, setPending] = usePageSlot(unfinished, draft);
-	const [toolbar, setToolbar] = usePageSlot(toolbarFirst);
-	const [scope, setScope] = useState<HTMLElement | null>(null);
-	const attach = useCallback(
-		(el: HTMLButtonElement | null) => setScope(el?.closest<HTMLElement>("[data-attach-drop]") ?? null),
-		[],
-	);
+	const [toolbar] = usePreference(toolbarFirst);
 	const [panel, setPanel] = useState<Panel>();
+	useCommand(reviewAnnotations, () => {
+		const field = scope.querySelector<HTMLElement>("[data-message]");
+		if (!field) return;
+		const focused = document.activeElement;
+		const trigger = focused instanceof HTMLElement && focused !== document.body ? focused : undefined;
+		setPanel({ kind: "review", rect: field.getBoundingClientRect(), trigger });
+	});
 	function edit(target: Target, id = target.note?.id ?? crypto.randomUUID(), trigger?: HTMLElement) {
 		setPanel({ kind: "edit", target, id, trigger });
 	}
@@ -78,14 +146,13 @@ function Annotations({ draft }: { draft: string }) {
 		if (matches.length === 1) edit(first);
 		else setPanel({ kind: "review", choices: matches, rect: first.rect });
 	});
-	useEffect(() => (scope ? watchSelection(scope, onSelection) : undefined), [scope]);
-	useEffect(() => (scope ? highlight(scope, notes, onHighlight) : undefined), [scope, notes]);
+	useEffect(() => watchSelection(scope, onSelection), [scope]);
+	useEffect(() => highlight(scope, notes, onHighlight), [scope, notes]);
 	const active = panel?.kind === "edit" ? panel : undefined;
 	const target = active?.target;
-	useLayoutEffect(() => (scope ? highlightSelection(scope, target) : undefined), [scope, target]);
+	useLayoutEffect(() => highlightSelection(scope, target), [scope, target]);
 
 	function open(note: Annotation, rect: DOMRect, discard = false, trigger = panel?.trigger) {
-		if (!scope) return;
 		const target = discard ? { note, passage: note, rect, discard } : jumpToPassage(scope, note, rect);
 		edit(target, note.id, trigger);
 	}
@@ -122,34 +189,17 @@ function Annotations({ draft }: { draft: string }) {
 		setPanel(undefined);
 		actions.focus();
 	}
-	const count = notes.length + pending.filter((p) => !notes.some((n) => n.id === p.id)).length;
-	const label = `Review annotations (${count})${pending.length ? " · Unfinished edits" : ""}`;
 	return (
 		<>
-			<button
-				ref={attach}
-				type="button"
-				aria-label={label}
-				title={label}
-				data-annotation-review-button=""
-				aria-expanded={panel?.kind === "review"}
-				onClick={(e) =>
-						setPanel({ kind: "review", rect: e.currentTarget.getBoundingClientRect(), trigger: e.currentTarget })
-					}
-			>
-				<ChatBubbleIcon />
-				{count > 0 && count}
-				{pending.length > 0 && <span data-annotation-unsaved="">Unfinished</span>}
-			</button>
-			{scope && notes.map((note) => <Pill key={note.id} scope={scope} note={note} open={open} />)}
+			{notes.map((note) => (
+				<Pill key={note.id} scope={scope} note={note} open={open} />
+			))}
 			{panel?.kind === "review" && (
 				<Review
 					rect={panel.rect}
 					notes={notes}
 					pending={pending}
 					choices={panel.choices}
-					toolbar={toolbar}
-					setToolbar={setToolbar}
 					open={open}
 					choose={edit}
 					close={close}
@@ -166,6 +216,11 @@ function Annotations({ draft }: { draft: string }) {
 					finish={finish}
 					close={close}
 					quote={quote}
+					review={
+						notes.length || pending.some((note) => note.id !== active.id)
+							? () => setPanel({ kind: "review", rect: active.target.rect })
+							: undefined
+					}
 				/>
 			)}
 		</>
