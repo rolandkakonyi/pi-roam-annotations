@@ -40,10 +40,10 @@ Plugins page.
 2. **Save** the comment. The passage stays highlighted and a card appears in
    the message box. The first line previews your comment; the second shows
    the quoted passage. Repeat for other passages, even in earlier replies.
-3. **Review** using the speech bubble below the message box. It lists each
-   passage and its full comment. Click a row or card to edit. The transcript
-   scrolls to the passage only if it is already loaded. Click overlapping
-   highlights to choose a comment.
+3. **Review** all comments with **Cmd/Ctrl+K → Review annotations**.
+   On touch, select another passage and tap **Review** in the selection toolbar.
+   Click a row or card to edit. The transcript scrolls to the passage only if
+   it is already loaded. Click overlapping highlights to choose a comment.
    To remove a note, click **Delete** or the card's close button and confirm.
 4. **Send** from the main message box, with or without additional text.
    Saving a comment never sends it. The highlights clear after sending.
@@ -51,8 +51,9 @@ Plugins page.
 ### Selection toolbar
 
 **Annotate** comes first. The editor opens by default. To see just the actions
-when you select text, open **Review annotations** and check **Show toolbar
-before opening the editor**. This preference persists on this device.
+when you select text, go to **Your settings → Preferences → Pi Roam Annotations**
+and turn on **Show toolbar before opening the editor**. This applies to all
+your sessions and devices on this Pi. Choose **Annotate** to open the editor.
 
 - **Copy** copies the selected text. **Quote** adds it to the message box
   as a Markdown quote without a comment.
@@ -96,14 +97,14 @@ Count completed projects instead.
 ```
 
 Saved annotations belong to the conversation's draft and survive reloads on
-this device. They are not permanent notes on the transcript. The plugin uses
-Pi Roam's draft storage, makes no separate network requests, and does not send
-selection offsets or internal IDs to the agent.
+this device. They are not permanent notes on the transcript. Only the toolbar
+preference syncs through Pi Roam's preferences service. Selection offsets and
+internal IDs are not sent to the agent.
 
 ## Compatibility and troubleshooting
 
-Tested with Pi Roam 1.10.0 and 1.11.0 in Chrome. This is a Pi Roam web plugin,
-not an extension for the terminal coding agent.
+Tested with Pi Roam 1.12.0 in Chrome. This plugin is for Pi Roam, not the
+terminal coding agent.
 
 - **No editor?** Check that the plugin is enabled and you're selecting text
   in an agent reply in a conversation where you can send messages. If you see

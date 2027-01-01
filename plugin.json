@@ -5,6 +5,7 @@
 	"title": "Pi Roam Annotations",
 	"description": "Comment on passages in Pi Roam replies and send them together in one message.",
 	"requires": [
+		"pi.preferences",
 		"pi.transcript"
 	]
 }

@@ -15,6 +15,7 @@
 	"files": [
 		"plugin.json",
 		"plugin.ts",
+		"server.ts",
 		"tsconfig.json",
 		"web.tsx",
 		"panels.tsx",
